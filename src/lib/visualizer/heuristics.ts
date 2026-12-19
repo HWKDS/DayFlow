@@ -49,9 +49,11 @@ export function formatSerializedValue(val: SerializedValue | null | undefined): 
         .map((e) => `${formatSerializedValue(e.key)} => ${formatSerializedValue(e.value)}`)
         .join(", ")}${val.truncated ? ", ..." : ""} }`;
     case "object":
-      return `{ ${val.entries
+      return `${val.typeName ? `${val.typeName} ` : ""}{ ${val.entries
         .map((e) => `${e.key}: ${formatSerializedValue(e.value)}`)
         .join(", ")}${val.truncated ? ", ..." : ""} }`;
+    case "ref":
+      return val.preview || `${val.typeName}#${val.objectId}`;
     case "function":
       return `[Function ${val.name}]`;
     case "circular":

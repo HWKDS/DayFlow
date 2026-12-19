@@ -313,6 +313,48 @@ export const VISUALIZER_PRESETS: Record<string, VisualizerPreset> = {
       { label: "With zero", input: "[-1, 1, 0, -3, 3]", expected: "[0, 0, 9, 0, 0]" },
     ],
   },
+  "reverse-linked-list": {
+    slug: "reverse-linked-list",
+    entryFunction: "reverseList",
+    language: "javascript",
+    title: "Iterative Pointer Reversal — O(n) / O(1)",
+    code: `class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+function buildList(values) {
+  let head = null;
+  for (let i = values.length - 1; i >= 0; i--) {
+    head = new ListNode(values[i], head);
+  }
+  return head;
+}
+
+function reverseList(values) {
+  let head = buildList(values);
+  let prev = null;
+  let curr = head;
+
+  while (curr !== null) {
+    const next = curr.next;
+    curr.next = prev;
+    prev = curr;
+    curr = next;
+  }
+
+  head = prev;
+  return head;
+}`,
+    notes: "Watch live ListNode references and pointer arrows rewire step by step.",
+    examples: [
+      { label: "1 → 2 → 3 → 4 → 5", input: "[1, 2, 3, 4, 5]" },
+      { label: "Two nodes", input: "[1, 2]" },
+      { label: "Single node", input: "[9]" },
+    ],
+  },
   "climbing-stairs": {
     slug: "climbing-stairs",
     entryFunction: "climbStairs",

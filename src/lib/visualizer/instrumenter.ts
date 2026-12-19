@@ -297,13 +297,38 @@ function validateAst(root: AstNode): InstrumentationError | null {
       return;
     }
 
-    if (n.type === "ClassDeclaration" || n.type === "ClassExpression") {
+    if (n.type === "PrivateIdentifier") {
       foundError = {
         ok: false,
         errorType: "unsupported",
-        error: "ES6 class declarations are not currently traced line-by-line. Use functions, arrays, Sets, Maps, and plain objects.",
+        error: "Private class fields (#field) are not supported yet. Use regular properties (this.field).",
       };
       return;
+    }
+
+    if (n.type === "StaticBlock") {
+      foundError = {
+        ok: false,
+        errorType: "unsupported",
+        error: "Class static initialization blocks (static { ... }) are not supported yet.",
+      };
+      return;
+    }
+
+    // Block prototype pollution attempts such as obj.__proto__ = ... or obj["__proto__"]
+    if (n.type === "MemberExpression") {
+      const prop = n.property as AstNode | undefined;
+      if (
+        (!n.computed && prop?.type === "Identifier" && (prop.name === "__proto__" || prop.name === "prototype")) ||
+        (n.computed && prop?.type === "Literal" && (prop.value === "__proto__" || prop.value === "prototype"))
+      ) {
+        foundError = {
+          ok: false,
+          errorType: "security",
+          error: "Direct prototype / __proto__ access is disabled inside the visualizer sandbox.",
+        };
+        return;
+      }
     }
 
     if (n.type === "Identifier" && typeof n.name === "string") {
@@ -427,6 +452,23 @@ function rewriteConsoleLogs(node: unknown) {
   }
 }
 
+function memberLabel(node: AstNode, source: string): string {
+  const start = typeof node.start === "number" ? node.start : 0;
+  const end = typeof node.end === "number" ? node.end : start;
+  const raw = source.slice(start, end).replace(/\s+/g, "").trim();
+  if (!raw) return "obj";
+  return raw.length > 32 ? raw.slice(0, 29) + "..." : raw;
+}
+
+function isDfCall(node: AstNode | undefined, method: string): boolean {
+  if (!node || node.type !== "CallExpression") return false;
+  const callee = node.callee as AstNode | undefined;
+  if (!callee || callee.type !== "MemberExpression") return false;
+  const obj = callee.object as AstNode | undefined;
+  const prop = callee.property as AstNode | undefined;
+  return obj?.type === "Identifier" && obj.name === "__df" && prop?.type === "Identifier" && prop.name === method;
+}
+
 export function instrumentJavaScript(
   source: string,
   preferredEntry?: string,
@@ -533,9 +575,13 @@ export function instrumentJavaScript(
   function instrumentFunctionBody(
     fnNode: AstNode,
     fnName: string,
-    outerVars: string[]
+    outerVars: string[],
+    options?: { includeThis?: boolean; hasSuperClass?: boolean; isConstructor?: boolean }
   ) {
     const scopeVars = collectScopeVarsInFunction(fnNode, outerVars);
+    if (options?.includeThis && !scopeVars.includes("this")) {
+      scopeVars.push("this");
+    }
     const scopeFn = () => makeScopeFnNode(scopeVars);
     const fnLine = getLine(fnNode);
 
@@ -558,17 +604,73 @@ export function instrumentJavaScript(
 
     const transformed = transformStatements(statements, fnName, scopeVars, null);
 
+    // For derived class constructors, avoid touching `this` / enter before `super()` runs.
+    const skipPreEnter = Boolean(options?.isConstructor && options?.hasSuperClass);
+
     fnNode.body = {
       type: "BlockStatement",
       start: 0,
       end: 0,
-      body: [
-        exprStmt(callDf("guard", [lit(fnLine)])),
-        exprStmt(callDf("enter", [lit(fnName), lit(fnLine), scopeFn()])),
-        ...transformed,
-        exprStmt(callDf("exit", [lit(fnName), lit(fnLine), id("undefined"), scopeFn()])),
-      ],
+      body: skipPreEnter
+        ? [
+            exprStmt(callDf("guard", [lit(fnLine)])),
+            ...transformed,
+          ]
+        : options?.isConstructor
+          ? [
+              exprStmt(callDf("guard", [lit(fnLine)])),
+              exprStmt(callDf("enter", [lit(fnName), lit(fnLine), scopeFn()])),
+              {
+                type: "TryStatement",
+                start: 0,
+                end: 0,
+                block: { type: "BlockStatement", start: 0, end: 0, body: transformed },
+                handler: null,
+                finalizer: {
+                  type: "BlockStatement",
+                  start: 0,
+                  end: 0,
+                  body: [exprStmt(callDf("popCall", []))],
+                },
+              },
+            ]
+          : [
+              exprStmt(callDf("guard", [lit(fnLine)])),
+              exprStmt(callDf("enter", [lit(fnName), lit(fnLine), scopeFn()])),
+              ...transformed,
+              exprStmt(callDf("exit", [lit(fnName), lit(fnLine), id("undefined"), scopeFn()])),
+            ],
     };
+  }
+
+  function instrumentClass(classNode: AstNode, fallbackName: string, outerVars: string[]) {
+    const className = (classNode.id as AstNode | null)?.name
+      ? String((classNode.id as AstNode).name)
+      : fallbackName;
+    const hasSuperClass = Boolean(classNode.superClass);
+    const classBody = classNode.body as AstNode | undefined;
+    if (!classBody || !Array.isArray(classBody.body)) return;
+
+    for (const member of classBody.body as AstNode[]) {
+      if (member.type === "MethodDefinition" && member.value && typeof member.value === "object") {
+        const keyNode = member.key as AstNode | undefined;
+        const methodName =
+          keyNode?.type === "Identifier"
+            ? String(keyNode.name)
+            : keyNode?.type === "Literal"
+              ? String(keyNode.value)
+              : "method";
+        const isConstructor = member.kind === "constructor";
+        instrumentFunctionBody(
+          member.value as AstNode,
+          `${className}.${methodName}`,
+          outerVars,
+          { includeThis: true, hasSuperClass, isConstructor }
+        );
+      } else if (member.type === "PropertyDefinition" && member.value) {
+        transformNestedFunctions(member.value, outerVars);
+      }
+    }
   }
 
   function transformBlock(
@@ -611,6 +713,10 @@ export function instrumentJavaScript(
       instrumentFunctionBody(n, name, outerVars);
       return;
     }
+    if (n.type === "ClassExpression") {
+      instrumentClass(n, "Class", outerVars);
+      return;
+    }
     for (const key of Object.keys(n)) {
       if (key === "loc" || key === "start" || key === "end") continue;
       const val = n[key];
@@ -637,12 +743,68 @@ export function instrumentJavaScript(
     if (!node || typeof node !== "object") return node;
     const n = node as AstNode;
 
-    // Do not cross into nested function bodies here; they are instrumented with their own scope.
-    if (n.type === "FunctionExpression" || n.type === "ArrowFunctionExpression") {
+    // Do not cross into nested function or class bodies here; they are instrumented with their own scope.
+    if (
+      n.type === "FunctionExpression" ||
+      n.type === "ArrowFunctionExpression" ||
+      n.type === "ClassExpression"
+    ) {
       return n;
     }
 
-    // Intercept collection method calls: target.method(...args)
+    // Intercept object/array property writes: `curr.next = prev`, `this.val = val`, `arr[i] = val`
+    if (
+      n.type === "AssignmentExpression" &&
+      n.operator === "=" &&
+      (n.left as AstNode | undefined)?.type === "MemberExpression"
+    ) {
+      const left = n.left as AstNode;
+      const leftObj = left.object as AstNode;
+      const leftProp = left.property as AstNode;
+      // Only rewrite when object is not a super expression
+      if (leftObj && leftObj.type !== "Super") {
+        const line = getLine(n);
+        const loopExpr = activeLoopVar ? id(activeLoopVar) : lit(null);
+        const targetLabel = memberLabel(leftObj, source);
+        const instrumentedObj = instrumentExpressions(leftObj, scopeVars, activeLoopVar, left, "object") as AstNode;
+        const propExpr = left.computed
+          ? (instrumentExpressions(leftProp, scopeVars, activeLoopVar, left, "property") as AstNode)
+          : leftProp.type === "Identifier"
+            ? lit(String(leftProp.name))
+            : (instrumentExpressions(leftProp, scopeVars, activeLoopVar, left, "property") as AstNode);
+        const instrumentedRight = instrumentExpressions(n.right, scopeVars, activeLoopVar, n, "right") as AstNode;
+        return callDf("setProp", [
+          instrumentedObj,
+          lit(targetLabel),
+          propExpr,
+          instrumentedRight,
+          lit(line),
+          loopExpr,
+          makeScopeFnNode(scopeVars),
+        ]);
+      }
+    }
+
+    // Track object identity when instantiating classes or constructors: `new ListNode(val, next)`
+    if (n.type === "NewExpression") {
+      const callee = n.callee as AstNode | undefined;
+      if (callee && callee.type === "Identifier" && typeof callee.name === "string" && !callee.name.startsWith("__df")) {
+        const line = getLine(n);
+        const loopExpr = activeLoopVar ? id(activeLoopVar) : lit(null);
+        n.arguments = ((n.arguments as unknown[]) || []).map(
+          (arg) => instrumentExpressions(arg, scopeVars, activeLoopVar, n, "arguments") as AstNode
+        );
+        return callDf("construct", [
+          lit(callee.name),
+          n,
+          lit(line),
+          loopExpr,
+          makeScopeFnNode(scopeVars),
+        ]);
+      }
+    }
+
+    // Intercept collection method calls: `seen.add(x)`, `stack.push(x)`, `this.items.push(x)`
     if (
       n.type === "CallExpression" &&
       (n.callee as AstNode | undefined)?.type === "MemberExpression"
@@ -652,11 +814,20 @@ export function instrumentJavaScript(
       const prop = callee.property as AstNode | undefined;
       const isComputed = Boolean(callee.computed);
 
-      if (
-        !isComputed &&
+      const isIdentTarget =
         obj?.type === "Identifier" &&
         typeof obj.name === "string" &&
-        !obj.name.startsWith("__df") &&
+        !obj.name.startsWith("__df");
+
+      const isThisPropTarget =
+        obj?.type === "MemberExpression" &&
+        !obj.computed &&
+        (obj.object as AstNode | undefined)?.type === "ThisExpression" &&
+        (obj.property as AstNode | undefined)?.type === "Identifier";
+
+      if (
+        !isComputed &&
+        (isIdentTarget || isThisPropTarget) &&
         prop?.type === "Identifier" &&
         typeof prop.name === "string" &&
         INTERCEPTED_METHODS.has(prop.name)
@@ -666,9 +837,13 @@ export function instrumentJavaScript(
         const rawArgs = ((n.arguments as unknown[]) || []).map(
           (arg) => instrumentExpressions(arg, scopeVars, activeLoopVar, n, "arguments") as AstNode
         );
+        const targetNode = isIdentTarget ? id(String(obj!.name)) : obj!;
+        const targetName = isIdentTarget
+          ? String(obj!.name)
+          : `this.${String((obj!.property as AstNode).name)}`;
         return callDf("op", [
-          id(obj.name),
-          lit(obj.name),
+          targetNode,
+          lit(targetName),
           lit(prop.name),
           arrayExpr(rawArgs),
           lit(line),
@@ -742,6 +917,11 @@ export function instrumentJavaScript(
     if (stmt.type === "FunctionDeclaration") {
       const name = (stmt.id as AstNode | null)?.name ? String((stmt.id as AstNode).name) : "helper";
       instrumentFunctionBody(stmt, name, scopeVars);
+      return [stmt];
+    }
+
+    if (stmt.type === "ClassDeclaration") {
+      instrumentClass(stmt, "Class", scopeVars);
       return [stmt];
     }
 
@@ -876,18 +1056,24 @@ export function instrumentJavaScript(
 
     if (stmt.type === "ExpressionStatement") {
       transformNestedFunctions(stmt.expression, scopeVars);
+      const originalSnippet = shortSnippet(stmt, source);
       stmt.expression = instrumentExpressions(
         stmt.expression,
         scopeVars,
         activeLoopVar
       ) as AstNode;
+      // If the expression became a tracked __df.setProp / __df.op call, it already emitted an exact operation step
+      const exprNode = stmt.expression as AstNode | undefined;
+      if (isDfCall(exprNode, "setProp") || isDfCall(exprNode, "op")) {
+        return [stmt];
+      }
       return [
         stmt,
         exprStmt(
           callDf("step", [
             lit(line),
             lit("line"),
-            lit(shortSnippet(stmt, source)),
+            lit(originalSnippet),
             loopExpr,
             scopeFn(),
           ])
@@ -912,18 +1098,23 @@ export function instrumentJavaScript(
     return [stmt];
   }
 
-  // Transform all top-level functions
+  // Transform all top-level functions and classes
   const topBody = (ast.body as AstNode[]) || [];
   for (const stmt of topBody) {
     if (stmt.type === "FunctionDeclaration") {
       const name = (stmt.id as AstNode | null)?.name ? String((stmt.id as AstNode).name) : "solution";
       instrumentFunctionBody(stmt, name, []);
+    } else if (stmt.type === "ClassDeclaration") {
+      instrumentClass(stmt, "Class", []);
     } else if (stmt.type === "VariableDeclaration") {
       for (const decl of (stmt.declarations as AstNode[]) || []) {
         const init = decl.init as AstNode | null;
         if (init && (init.type === "FunctionExpression" || init.type === "ArrowFunctionExpression")) {
           const name = (decl.id as AstNode)?.type === "Identifier" ? String((decl.id as AstNode).name) : "solution";
           instrumentFunctionBody(init, name, []);
+        } else if (init && init.type === "ClassExpression") {
+          const name = (decl.id as AstNode)?.type === "Identifier" ? String((decl.id as AstNode).name) : "Class";
+          instrumentClass(init, name, []);
         }
       }
     }

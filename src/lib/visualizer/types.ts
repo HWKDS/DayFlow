@@ -19,7 +19,12 @@ export type TraceOperationKind =
   | "array_push"
   | "array_pop"
   | "array_shift"
-  | "array_unshift";
+  | "array_unshift"
+  | "array_write"
+  | "prop_write"
+  | "prop_delete"
+  | "obj_create"
+  | "method_call";
 
 export type SerializedValue =
   | {
@@ -27,22 +32,129 @@ export type SerializedValue =
       type: "number" | "string" | "boolean" | "null" | "undefined" | "bigint" | "symbol";
       value: string;
     }
-  | { kind: "array"; length: number; items: SerializedValue[]; truncated: boolean }
-  | { kind: "set"; size: number; items: SerializedValue[]; truncated: boolean }
+  | { kind: "array"; length: number; items: SerializedValue[]; truncated: boolean; objectId?: string }
+  | { kind: "set"; size: number; items: SerializedValue[]; truncated: boolean; objectId?: string }
   | {
       kind: "map";
       size: number;
       entries: Array<{ key: SerializedValue; value: SerializedValue }>;
       truncated: boolean;
+      objectId?: string;
     }
   | {
       kind: "object";
       keys: number;
       entries: Array<{ key: string; value: SerializedValue }>;
       truncated: boolean;
+      objectId?: string;
+      typeName?: string;
+    }
+  | {
+      kind: "ref";
+      objectId: string;
+      typeName: string;
+      preview?: string;
     }
   | { kind: "function"; name: string }
-  | { kind: "circular" };
+  | { kind: "circular"; objectId?: string };
+
+export type ObjectSnapshotType =
+  | "array"
+  | "object"
+  | "set"
+  | "map"
+  | "linked-list-node"
+  | "tree-node";
+
+export interface ObjectSnapshot {
+  id: string;
+  type: ObjectSnapshotType;
+  className: string | null;
+  properties: Record<string, SerializedValue>;
+  items?: SerializedValue[];
+  entries?: Array<{ key: SerializedValue; value: SerializedValue }>;
+  length?: number;
+  size?: number;
+  truncated?: boolean;
+}
+
+export interface ReferenceSnapshot {
+  fromObjectId: string;
+  property: string;
+  toObjectId: string | null;
+}
+
+export interface MutationRecord {
+  kind:
+    | "create"
+    | "prop_write"
+    | "prop_delete"
+    | "array_push"
+    | "array_pop"
+    | "array_shift"
+    | "array_unshift"
+    | "array_write"
+    | "set_add"
+    | "set_delete"
+    | "map_set"
+    | "map_delete";
+  objectId: string | null;
+  targetName: string;
+  property?: string;
+  before?: SerializedValue | null;
+  after?: SerializedValue | null;
+  fromObjectId?: string | null;
+  toObjectId?: string | null;
+  previousToObjectId?: string | null;
+}
+
+export type StructureType =
+  | "array"
+  | "stack"
+  | "queue"
+  | "linked-list"
+  | "tree"
+  | "graph"
+  | "heap"
+  | "hashmap"
+  | "matrix"
+  | "set"
+  | "string"
+  | "object-graph";
+
+export interface StructureSnapshot {
+  id: string;
+  name: string;
+  type: StructureType;
+  rootIds: string[];
+  objectIds: string[];
+  pointers: Record<string, string | number | null>;
+  confidence: "exact" | "topology" | "operations" | "fallback";
+  metadata?: {
+    hasCycle?: boolean;
+    cycleEntryId?: string | null;
+    isDoubly?: boolean;
+    isDirected?: boolean;
+    visitedIds?: string[];
+    frontierIds?: string[];
+    frontierKind?: "queue" | "stack" | null;
+    activeNodeId?: string | null;
+    traversalOrder?: string[];
+    backing?: "array" | "linked-list";
+    dimensions?: { rows: number; cols: number };
+    lastOp?: TraceOperationKind | null;
+    isCircularQueue?: boolean;
+    frontIndex?: number | null;
+    rearIndex?: number | null;
+    className?: string | null;
+    changedRefs?: Array<{
+      fromObjectId: string;
+      property: string;
+      previousToObjectId: string | null;
+      toObjectId: string | null;
+    }>;
+  };
+}
 
 export interface TraceOperation {
   kind: TraceOperationKind;
@@ -74,6 +186,9 @@ export interface TraceStep {
   returnValue: SerializedValue | null;
   operation: TraceOperation | null;
   arrayAccesses: ArrayAccessRecord[];
+  objects: ObjectSnapshot[];
+  references: ReferenceSnapshot[];
+  mutations: MutationRecord[];
   logs: string[];
 }
 
@@ -86,6 +201,7 @@ export interface VisualizerLimits {
   maxArrayPreview: number;
   maxCollectionPreview: number;
   maxObjectKeys: number;
+  maxObjectSnapshots: number;
   maxStringLength: number;
   maxDepth: number;
 }
@@ -99,8 +215,9 @@ export const DEFAULT_VISUALIZER_LIMITS: VisualizerLimits = {
   maxArrayPreview: 60,
   maxCollectionPreview: 60,
   maxObjectKeys: 30,
+  maxObjectSnapshots: 80,
   maxStringLength: 200,
-  maxDepth: 4,
+  maxDepth: 5,
 };
 
 export interface TraceResult {
