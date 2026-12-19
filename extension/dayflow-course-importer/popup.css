@@ -56,4 +56,25 @@ h1 { font-size: 14px; font-weight: 600; }
   border: 1px solid #92400e; border-radius: 6px; padding: 6px 8px;
   margin-bottom: 8px; line-height: 1.4;
 }
+.diag {
+  background: #18181b; border: 1px solid #27272a; border-radius: 6px;
+  padding: 7px 9px; margin-bottom: 8px;
+}
+.diag-title {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em; color: #a1a1aa; margin-bottom: 4px;
+}
+.diag-row {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 11px; padding: 1.5px 0; color: #d4d4d8;
+}
+.diag-row strong { font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.diag-examples {
+  margin-top: 5px; padding-top: 5px; border-top: 1px solid #27272a;
+}
+.diag-examples-label { display: block; font-size: 10px; color: #a1a1aa; margin-bottom: 2px; }
+.diag-examples-val {
+  font-size: 10.5px; color: #d4d4d8; line-height: 1.4;
+  font-variant-numeric: tabular-nums; word-break: break-word;
+}
 .hidden { display: none; }

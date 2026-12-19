@@ -16,7 +16,7 @@
   </div>
 
   <p class="note">
-    Expand the course sections on the page first, then click <strong>Extract Curriculum</strong>. Only visibly rendered text is read — never cookies, credentials, or private APIs.
+    Expand the course sections on the page first, then click <strong>Extract Visible Curriculum</strong>. Only visibly rendered text is read — never cookies, credentials, or private APIs.
   </p>
 
   <button id="extractBtn" class="btn primary">Extract Visible Curriculum</button>
@@ -30,8 +30,23 @@
       <div class="stat-box"><strong id="sumModules">0</strong><span>Modules</span></div>
       <div class="stat-box"><strong id="sumLessons">0</strong><span>Lessons</span></div>
       <div class="stat-box"><strong id="sumDurations">0</strong><span>With duration</span></div>
-      <div class="stat-box"><strong id="sumTotalDur">0m</strong><span>Total</span></div>
+      <div class="stat-box"><strong id="sumTotalDur">—</strong><span>Total</span></div>
     </div>
+
+    <div id="diagnostics" class="diag hidden">
+      <div class="diag-title">Extraction Diagnostics</div>
+      <div class="diag-row"><span>Visible sections</span><strong id="diagSections">0</strong></div>
+      <div class="diag-row"><span>Total lessons detected</span><strong id="diagItems">0</strong></div>
+      <div class="diag-row"><span>Lessons with durations</span><strong id="diagWithDur">0</strong></div>
+      <div class="diag-row"><span>Lessons without durations</span><strong id="diagWithoutDur">0</strong></div>
+      <div class="diag-row"><span>Ambiguous metadata</span><strong id="diagAmbiguous">0</strong></div>
+      <div class="diag-row"><span>Sources used</span><strong id="diagSources" class="truncate">—</strong></div>
+      <div class="diag-examples">
+        <span class="diag-examples-label">Extracted duration examples</span>
+        <div id="diagExamples" class="diag-examples-val">—</div>
+      </div>
+    </div>
+
     <div id="warnings" class="warnings hidden"></div>
 
     <div class="actions">
@@ -40,6 +55,7 @@
     </div>
   </div>
 
+  <script src="extractor.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

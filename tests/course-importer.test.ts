@@ -23,6 +23,13 @@ import {
 import { isPrivateOrReservedIp, safeFetchText } from "@/lib/course-importer/safe-fetch";
 import { parseUdemyHtml } from "@/lib/course-importer/adapters/udemy";
 import { extractYouTubePlaylist } from "@/lib/course-importer/adapters/youtube";
+import {
+  createAllCollapsedMap,
+  createAllExpandedMap,
+  EXTENSION_DOCS_URL,
+  getModuleDurationSeconds,
+  toggleModuleExpanded,
+} from "@/lib/course-importer/preview-state";
 import { parseSyllabusText } from "@/lib/course-importer/syllabus-parser";
 import {
   findDuplicateCourse,
@@ -353,6 +360,61 @@ describe("Phase 11 — Course Importer Core, Adapters & Security", () => {
     expect(manifest.permissions).toEqual(["activeTab", "scripting"]);
     expect(manifest.host_permissions).toBeUndefined();
     expect(manifest.permissions).not.toContain("cookies");
+  });
+
+  it("links See Documentation to the verified GitHub extension README and supports independent module collapse/expand", async () => {
+    expect(EXTENSION_DOCS_URL).toBe(
+      "https://github.com/HWKDS/DayFlow/blob/main/extension/dayflow-course-importer/README.md"
+    );
+
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const dialogSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/courses/ImportCourseDialog.tsx"),
+      "utf-8"
+    );
+    expect(dialogSrc).toContain("See Documentation");
+    expect(dialogSrc).toContain("EXTENSION_DOCS_URL");
+    expect(dialogSrc).toContain('target="_blank"');
+    expect(dialogSrc).toContain('rel="noopener noreferrer"');
+    expect(dialogSrc).toContain("Expand All");
+    expect(dialogSrc).toContain("Collapse All");
+    expect(dialogSrc).toContain("aria-expanded={expanded}");
+
+    // Pure state behavior: initially all expanded, independent toggles, Expand All / Collapse All
+    const ids = ["0:Intro", "1:Variables", "2:Functions"];
+    const initial = createAllExpandedMap(ids);
+    expect(initial).toEqual({
+      "0:Intro": true,
+      "1:Variables": true,
+      "2:Functions": true,
+    });
+
+    const afterOneToggle = toggleModuleExpanded(initial, "1:Variables");
+    expect(afterOneToggle["0:Intro"]).toBe(true);
+    expect(afterOneToggle["1:Variables"]).toBe(false);
+    expect(afterOneToggle["2:Functions"]).toBe(true);
+
+    // Reordering keys preserves each module's independent state
+    const reordered = ["2:Functions", "1:Variables", "0:Intro"];
+    expect(reordered.map((id) => afterOneToggle[id])).toEqual([true, false, true]);
+
+    const allCollapsed = createAllCollapsedMap(ids);
+    expect(Object.values(allCollapsed).every((v) => v === false)).toBe(true);
+
+    const allExpandedAgain = createAllExpandedMap(ids);
+    expect(Object.values(allExpandedAgain).every((v) => v === true)).toBe(true);
+
+    // Module duration calculation
+    expect(
+      getModuleDurationSeconds({
+        lessons: [
+          { title: "A", durationSeconds: 325, order: 0 },
+          { title: "B", order: 1 },
+          { title: "C", durationSeconds: 95, order: 2 },
+        ],
+      })
+    ).toBe(420);
   });
 
   it("rejects unauthenticated requests to import API endpoints with 401", async () => {

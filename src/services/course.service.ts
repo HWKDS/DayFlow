@@ -75,16 +75,28 @@ export function serializeLesson(l: ICourseLesson): LessonDTO {
 export async function recalculateCourseProgress(courseId: string): Promise<{
   totalLessons: number;
   completedLessons: number;
+  totalDurationSeconds: number;
 }> {
-  const [totalLessons, completedLessons] = await Promise.all([
-    CourseLesson.countDocuments({ courseId }),
-    CourseLesson.countDocuments({ courseId, completed: true }),
-  ]);
+  const lessons = await CourseLesson.find({ courseId })
+    .select("completed durationSeconds")
+    .lean<Array<{ completed?: boolean; durationSeconds?: number }>>();
+
+  const totalLessons = lessons.length;
+  const completedLessons = lessons.filter((l) => l.completed).length;
+  const totalDurationSeconds = lessons.reduce(
+    (sum, l) =>
+      sum +
+      (typeof l.durationSeconds === "number" && l.durationSeconds > 0
+        ? l.durationSeconds
+        : 0),
+    0
+  );
 
   const course = await Course.findById(courseId);
   if (course) {
     course.totalLessons = totalLessons;
     course.completedLessons = completedLessons;
+    course.totalDurationSeconds = totalDurationSeconds;
     if (totalLessons > 0 && completedLessons === totalLessons) {
       course.status = "completed";
     } else if (
@@ -96,7 +108,7 @@ export async function recalculateCourseProgress(courseId: string): Promise<{
     await course.save();
   }
 
-  return { totalLessons, completedLessons };
+  return { totalLessons, completedLessons, totalDurationSeconds };
 }
 
 function buildCourseDTO(course: ICourse, lessons: ICourseLesson[]): CourseDTO {

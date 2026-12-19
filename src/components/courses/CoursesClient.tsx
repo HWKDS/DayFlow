@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   CalendarPlus,
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Clock,
   DownloadCloud,
   ExternalLink,
@@ -16,7 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { cn, formatDuration, safeExternalUrl } from "@/lib/utils";
+import { cn, safeExternalUrl } from "@/lib/utils";
 import {
   COURSE_PLATFORMS,
   PRIORITIES,
@@ -39,6 +41,16 @@ import {
 import { EmptyState, PriorityBadge } from "@/components/shared/badges";
 import { ImportCourseDialog } from "@/components/courses/ImportCourseDialog";
 import { formatDurationSeconds } from "@/lib/course-importer/duration";
+import {
+  collapseAllCourseModules,
+  expandAllCourseModules,
+  isCourseModuleExpanded,
+  readCollapsedModules,
+  sumKnownLessonDurations,
+  toggleCourseModule,
+  writeCollapsedModules,
+  type CollapsedModulesByCourse,
+} from "@/lib/course-module-state";
 import type { CourseDTO, LessonDTO } from "@/services/course.service";
 
 export function CoursesClient({
@@ -51,6 +63,25 @@ export function CoursesClient({
   const [courses, setCourses] = useState<CourseDTO[]>(initialCourses);
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(
     initialCourses[0]?.id ?? null
+  );
+  // Persisted collapsed module IDs per saved course (separate from import-preview state).
+  // Storing collapsed IDs means newly opened/imported modules start expanded by default.
+  const [collapsedModules, setCollapsedModules] =
+    useState<CollapsedModulesByCourse>({});
+
+  useEffect(() => {
+    setCollapsedModules(readCollapsedModules());
+  }, []);
+
+  const updateCollapsedModules = useCallback(
+    (updater: (prev: CollapsedModulesByCourse) => CollapsedModulesByCourse) => {
+      setCollapsedModules((prev) => {
+        const next = updater(prev);
+        writeCollapsedModules(next);
+        return next;
+      });
+    },
+    []
   );
 
   // Create Course Modal
@@ -366,12 +397,22 @@ export function CoursesClient({
                             Instructor: {course.instructor}
                           </p>
                         )}
-                        {course.totalDurationSeconds > 0 && (
-                          <p className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                            <Clock className="h-3 w-3" />
-                            {formatDurationSeconds(course.totalDurationSeconds)} total
-                          </p>
-                        )}
+                        {(() => {
+                          const allLessons = course.modules.flatMap((m) => m.lessons);
+                          const dur = sumKnownLessonDurations(allLessons);
+                          const knownSeconds = dur.totalSeconds ?? (course.totalDurationSeconds > 0 ? course.totalDurationSeconds : null);
+                          return knownSeconds ? (
+                            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                              <Clock className="h-3 w-3" />
+                              {formatDurationSeconds(knownSeconds)} total
+                              {dur.withoutDuration > 0 && (
+                                <span className="text-[11px]">
+                                  ({dur.withDuration}/{allLessons.length} timed)
+                                </span>
+                              )}
+                            </p>
+                          ) : null;
+                        })()}
                       </div>
                     </button>
 
@@ -420,18 +461,57 @@ export function CoursesClient({
 
                 {expanded && (
                   <div className="border-t border-border bg-muted/20 p-4 sm:p-5 space-y-4">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         Modules ({course.modules.length})
                       </span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setModuleTargetCourse(course)}
-                      >
-                        <FolderPlus className="h-3.5 w-3.5" />
-                        Add Module
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {course.modules.length > 0 && (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-[11px]"
+                              onClick={() =>
+                                updateCollapsedModules((prev) =>
+                                  expandAllCourseModules(prev, course.id)
+                                )
+                              }
+                            >
+                              <ChevronsUpDown className="h-3 w-3" />
+                              Expand All
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-[11px]"
+                              onClick={() =>
+                                updateCollapsedModules((prev) =>
+                                  collapseAllCourseModules(
+                                    prev,
+                                    course.id,
+                                    course.modules.map((m) => m.id)
+                                  )
+                                )
+                              }
+                            >
+                              <ChevronsDownUp className="h-3 w-3" />
+                              Collapse All
+                            </Button>
+                          </>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => setModuleTargetCourse(course)}
+                        >
+                          <FolderPlus className="h-3.5 w-3.5" />
+                          Add Module
+                        </Button>
+                      </div>
                     </div>
 
                     {course.modules.length === 0 ? (
@@ -440,141 +520,191 @@ export function CoursesClient({
                       </p>
                     ) : (
                       <div className="space-y-3">
-                        {course.modules.map((mod) => (
-                          <div
-                            key={mod.id}
-                            className="overflow-hidden rounded-lg border border-border bg-card"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-medium">
-                                  {mod.title}
-                                </span>
-                                <Badge variant="outline" className="tabular-nums">
-                                  {mod.completedLessons}/{mod.totalLessons} ({mod.percentage}%)
-                                </Badge>
+                        {course.modules.map((mod) => {
+                          const modExpanded = isCourseModuleExpanded(
+                            collapsedModules,
+                            course.id,
+                            mod.id
+                          );
+                          const modDur = sumKnownLessonDurations(mod.lessons);
+                          const panelId = `course-module-panel-${mod.id}`;
+
+                          return (
+                            <div
+                              key={mod.id}
+                              className="overflow-hidden rounded-lg border border-border bg-card"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-3 py-2">
+                                <button
+                                  type="button"
+                                  aria-expanded={modExpanded}
+                                  aria-controls={panelId}
+                                  onClick={() =>
+                                    updateCollapsedModules((prev) =>
+                                      toggleCourseModule(prev, course.id, mod.id)
+                                    )
+                                  }
+                                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                                >
+                                  <ChevronDown
+                                    className={cn(
+                                      "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                                      !modExpanded && "-rotate-90"
+                                    )}
+                                  />
+                                  <span className="truncate text-sm font-medium text-foreground">
+                                    {mod.title}
+                                  </span>
+                                  <Badge variant="outline" className="shrink-0 tabular-nums">
+                                    {mod.completedLessons}/{mod.totalLessons} ({mod.percentage}%)
+                                  </Badge>
+                                  {modDur.totalSeconds !== null && (
+                                    <span className="hidden sm:inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                      <Clock className="h-3 w-3" />
+                                      {formatDurationSeconds(modDur.totalSeconds)}
+                                    </span>
+                                  )}
+                                </button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 shrink-0 text-xs"
+                                  onClick={() =>
+                                    setLessonTarget({
+                                      courseId: course.id,
+                                      moduleId: mod.id,
+                                      moduleTitle: mod.title,
+                                    })
+                                  }
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Add Lesson
+                                </Button>
                               </div>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 text-xs"
-                                onClick={() =>
-                                  setLessonTarget({
-                                    courseId: course.id,
-                                    moduleId: mod.id,
-                                    moduleTitle: mod.title,
-                                  })
-                                }
+
+                              <div
+                                id={panelId}
+                                aria-hidden={!modExpanded}
+                                className={cn(
+                                  "grid transition-[grid-template-rows] duration-200 ease-out",
+                                  modExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+                                )}
                               >
-                                <Plus className="h-3.5 w-3.5" /> Add Lesson
-                              </Button>
-                            </div>
-
-                            {mod.lessons.length === 0 ? (
-                              <p className="px-4 py-3 text-xs text-muted-foreground">
-                                No lessons in this module yet.
-                              </p>
-                            ) : (
-                              <div className="divide-y divide-border">
-                                {mod.lessons.map((lesson) => {
-                                  const isScheduledToday =
-                                    lesson.scheduledDate === todayDate;
-                                  const lUrl = safeExternalUrl(lesson.resourceUrl);
-                                  return (
-                                    <div
-                                      key={lesson.id}
-                                      className="flex items-start gap-3 px-4 py-3 hover:bg-muted/30"
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleLesson(lesson)}
-                                        aria-label={`Mark ${lesson.title} ${lesson.completed ? "incomplete" : "complete"}`}
-                                        className={cn(
-                                          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer",
-                                          lesson.completed
-                                            ? "border-emerald-600 bg-emerald-600 text-white"
-                                            : "border-zinc-300 bg-card hover:border-primary dark:border-zinc-600"
-                                        )}
-                                      >
-                                        {lesson.completed && (
-                                          <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-                                        )}
-                                      </button>
-                                      <div className="min-w-0 flex-1 space-y-0.5">
-                                        <p
-                                          className={cn(
-                                            "text-sm",
-                                            lesson.completed &&
-                                              "line-through text-muted-foreground"
-                                          )}
-                                        >
-                                          {lesson.title}
-                                        </p>
-                                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                          <span className="inline-flex items-center gap-1">
-                                            <Clock className="h-3 w-3" />
-                                            {lesson.durationSeconds
-                                              ? formatDurationSeconds(lesson.durationSeconds)
-                                              : formatDuration(lesson.estimatedMinutes)}
-                                          </span>
-                                          {isScheduledToday && (
-                                            <Badge variant="info">Today</Badge>
-                                          )}
-                                          {lesson.completedDate && (
-                                            <span className="text-emerald-600 dark:text-emerald-400">
-                                              Done {lesson.completedDate}
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-
-                                      <div className="flex shrink-0 items-center gap-1">
-                                        <Button
-                                          variant={
-                                            isScheduledToday ? "default" : "outline"
-                                          }
-                                          size="sm"
-                                          className="h-7 px-2 text-xs"
-                                          onClick={() => toggleScheduleToday(lesson)}
-                                          title="Add/remove from Today's Dashboard"
-                                        >
-                                          <CalendarPlus className="h-3.5 w-3.5" />
-                                          <span className="hidden sm:inline">
-                                            {isScheduledToday ? "Scheduled" : "Today"}
-                                          </span>
-                                        </Button>
-                                        {lUrl && (
-                                          <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            asChild
-                                            className="h-7 w-7"
-                                          >
-                                            <a
-                                              href={lUrl}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
+                                <div className="overflow-hidden">
+                                  <div className="border-t border-border">
+                                    {mod.lessons.length === 0 ? (
+                                      <p className="px-4 py-3 text-xs text-muted-foreground">
+                                        No lessons in this module yet.
+                                      </p>
+                                    ) : (
+                                      <div className="divide-y divide-border">
+                                        {mod.lessons.map((lesson) => {
+                                          const isScheduledToday =
+                                            lesson.scheduledDate === todayDate;
+                                          const lUrl = safeExternalUrl(lesson.resourceUrl);
+                                          return (
+                                            <div
+                                              key={lesson.id}
+                                              className="flex items-start gap-3 px-4 py-3 hover:bg-muted/30"
                                             >
-                                              <ExternalLink className="h-3.5 w-3.5" />
-                                            </a>
-                                          </Button>
-                                        )}
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                          onClick={() => deleteLessonItem(lesson)}
-                                        >
-                                          <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
+                                              <button
+                                                type="button"
+                                                onClick={() => toggleLesson(lesson)}
+                                                aria-label={`Mark ${lesson.title} ${lesson.completed ? "incomplete" : "complete"}`}
+                                                className={cn(
+                                                  "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer",
+                                                  lesson.completed
+                                                    ? "border-emerald-600 bg-emerald-600 text-white"
+                                                    : "border-zinc-300 bg-card hover:border-primary dark:border-zinc-600"
+                                                )}
+                                              >
+                                                {lesson.completed && (
+                                                  <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                                                )}
+                                              </button>
+                                              <div className="min-w-0 flex-1 space-y-0.5">
+                                                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                                                  <p
+                                                    className={cn(
+                                                      "text-sm",
+                                                      lesson.completed &&
+                                                        "line-through text-muted-foreground"
+                                                    )}
+                                                  >
+                                                    {lesson.title}
+                                                  </p>
+                                                  {lesson.durationSeconds && lesson.durationSeconds > 0 ? (
+                                                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                                      {formatDurationSeconds(lesson.durationSeconds)}
+                                                    </span>
+                                                  ) : (
+                                                    <span className="font-mono text-[11px] text-muted-foreground/70">
+                                                      —
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                                  {isScheduledToday && (
+                                                    <Badge variant="info">Today</Badge>
+                                                  )}
+                                                  {lesson.completedDate && (
+                                                    <span className="text-emerald-600 dark:text-emerald-400">
+                                                      Done {lesson.completedDate}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </div>
+
+                                              <div className="flex shrink-0 items-center gap-1">
+                                                <Button
+                                                  variant={
+                                                    isScheduledToday ? "default" : "outline"
+                                                  }
+                                                  size="sm"
+                                                  className="h-7 px-2 text-xs"
+                                                  onClick={() => toggleScheduleToday(lesson)}
+                                                  title="Add/remove from Today's Dashboard"
+                                                >
+                                                  <CalendarPlus className="h-3.5 w-3.5" />
+                                                  <span className="hidden sm:inline">
+                                                    {isScheduledToday ? "Scheduled" : "Today"}
+                                                  </span>
+                                                </Button>
+                                                {lUrl && (
+                                                  <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    asChild
+                                                    className="h-7 w-7"
+                                                  >
+                                                    <a
+                                                      href={lUrl}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                    >
+                                                      <ExternalLink className="h-3.5 w-3.5" />
+                                                    </a>
+                                                  </Button>
+                                                )}
+                                                <Button
+                                                  variant="ghost"
+                                                  size="icon"
+                                                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                                  onClick={() => deleteLessonItem(lesson)}
+                                                >
+                                                  <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
                                       </div>
-                                    </div>
-                                  );
-                                })}
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        ))}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

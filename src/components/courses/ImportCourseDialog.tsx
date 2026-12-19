@@ -5,9 +5,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Code2,
   DownloadCloud,
+  ExternalLink,
   FileText,
   Link2,
   Loader2,
@@ -16,6 +18,13 @@ import { toast } from "sonner";
 import { cn, safeExternalUrl } from "@/lib/utils";
 import { COURSE_PLATFORMS, type CoursePlatform } from "@/lib/constants";
 import { formatDurationSeconds } from "@/lib/course-importer/duration";
+import {
+  createAllCollapsedMap,
+  createAllExpandedMap,
+  EXTENSION_DOCS_URL,
+  getModuleDurationSeconds,
+  toggleModuleExpanded,
+} from "@/lib/course-importer/preview-state";
 import {
   Dialog,
   DialogContent,
@@ -63,7 +72,7 @@ export function ImportCourseDialog({
   const [duplicate, setDuplicate] = useState<DuplicateInfo | null>(null);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [confirmIncomplete, setConfirmIncomplete] = useState(false);
-  const [expandedModuleIdx, setExpandedModuleIdx] = useState<number | null>(0);
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [confirming, setConfirming] = useState(false);
 
   const resetAll = () => {
@@ -80,8 +89,11 @@ export function ImportCourseDialog({
     setAllowDuplicate(false);
     setConfirmIncomplete(false);
     setProgressMsg("");
-    setExpandedModuleIdx(0);
+    setExpandedModules({});
   };
+
+  const getModuleKey = (mod: ExtractedCourse["modules"][number], idx: number) =>
+    `${mod.order ?? idx}:${mod.title}`;
 
   async function handleExtract(e: React.FormEvent) {
     e.preventDefault();
@@ -156,7 +168,10 @@ export function ImportCourseDialog({
       setEditTitle(extracted.title);
       setEditInstructor(extracted.instructor);
       setDuplicate(json.data.duplicate ?? null);
-      setExpandedModuleIdx(0);
+      // Expand all modules initially so users can inspect every section right away.
+      setExpandedModules(
+        createAllExpandedMap(extracted.modules.map((m, i) => getModuleKey(m, i)))
+      );
     } catch {
       setError("Network error while extracting course information.");
     } finally {
@@ -295,8 +310,27 @@ export function ImportCourseDialog({
                 </p>
               </div>
             ) : mode === "extension" ? (
-              <div className="space-y-2">
-                <Label htmlFor="imp-ext-json">DAYFLOW Chrome Extension JSON</Label>
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="imp-ext-json">DAYFLOW Chrome Extension JSON</Label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    className="h-7 gap-1.5 px-2.5 text-xs"
+                  >
+                    <a
+                      href={EXTENSION_DOCS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="extension-docs-link"
+                    >
+                      See Documentation
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </Button>
+                </div>
                 <Textarea
                   id="imp-ext-json"
                   value={extensionJson}
@@ -305,8 +339,8 @@ export function ImportCourseDialog({
                   placeholder='{"platform":"Udemy","title":"...","modules":[...]}'
                   autoFocus
                 />
-                <p className="text-[11px] text-muted-foreground">
-                  Load <code className="font-mono">extension/dayflow-course-importer</code> in Chrome (<code className="font-mono">chrome://extensions</code> → Developer mode → Load unpacked), expand all sections on Udemy, click <strong>Extract Visible Curriculum → Copy JSON</strong>, and paste it here.
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Install <code className="font-mono">extension/dayflow-course-importer</code> in Chrome (<code className="font-mono">chrome://extensions</code> → Developer mode → Load unpacked), expand all sections on Udemy, click <strong>Extract Visible Curriculum → Copy JSON</strong>, and paste it here. Need help? Click <strong>See Documentation</strong> above.
                 </p>
               </div>
             ) : (
@@ -518,55 +552,126 @@ export function ImportCourseDialog({
               </div>
             )}
 
-            {/* Expandable Module & Lesson Preview */}
-            <div className="max-h-60 overflow-y-auto divide-y divide-border rounded-lg border border-border">
-              {preview.modules.map((mod, mIdx) => {
-                const expanded = expandedModuleIdx === mIdx;
-                return (
-                  <div key={mIdx}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedModuleIdx(expanded ? null : mIdx)
-                      }
-                      className="flex w-full items-center justify-between gap-2 bg-card px-3 py-2 text-left text-xs font-medium hover:bg-muted/40 cursor-pointer"
-                    >
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        {expanded ? (
-                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        )}
-                        <span className="truncate">
-                          {mIdx + 1}. {mod.title}
+            {/* Module List Header with Global Expand All / Collapse All Controls */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-foreground">
+                  Modules &amp; Lessons ({preview.totalModules} modules, {preview.totalLessons} lessons)
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-[11px]"
+                    data-testid="modules-expand-all"
+                    onClick={() =>
+                      setExpandedModules(
+                        createAllExpandedMap(
+                          preview.modules.map((m, i) => getModuleKey(m, i))
+                        )
+                      )
+                    }
+                  >
+                    <ChevronsUpDown className="h-3 w-3" />
+                    Expand All
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-[11px]"
+                    data-testid="modules-collapse-all"
+                    onClick={() =>
+                      setExpandedModules(
+                        createAllCollapsedMap(
+                          preview.modules.map((m, i) => getModuleKey(m, i))
+                        )
+                      )
+                    }
+                  >
+                    <ChevronsDownUp className="h-3 w-3" />
+                    Collapse All
+                  </Button>
+                </div>
+              </div>
+
+              <div className="max-h-72 overflow-y-auto divide-y divide-border rounded-lg border border-border">
+                {preview.modules.map((mod, mIdx) => {
+                  const modKey = getModuleKey(mod, mIdx);
+                  const expanded = expandedModules[modKey] ?? true;
+                  const modDurationSeconds = getModuleDurationSeconds(mod);
+                  const panelId = `import-module-panel-${mIdx}`;
+
+                  return (
+                    <div key={modKey}>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-controls={panelId}
+                        onClick={() =>
+                          setExpandedModules((prev) =>
+                            toggleModuleExpanded(prev, modKey)
+                          )
+                        }
+                        className="flex w-full items-center justify-between gap-2 bg-card px-3 py-2.5 text-left text-xs font-medium transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+                      >
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <ChevronDown
+                            className={cn(
+                              "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+                              !expanded && "-rotate-90"
+                            )}
+                          />
+                          <span className="truncate">
+                            {mIdx + 1}. {mod.title}
+                          </span>
                         </span>
-                      </span>
-                      <Badge variant="outline" className="shrink-0 tabular-nums text-[10px]">
-                        {mod.lessons.length} lessons
-                      </Badge>
-                    </button>
-                    {expanded && (
-                      <div className="divide-y divide-border/60 bg-muted/20 px-6 py-1">
-                        {mod.lessons.map((l, lIdx) => (
-                          <div
-                            key={lIdx}
-                            className="flex items-center justify-between gap-2 py-1.5 text-[11px]"
-                          >
-                            <span className="truncate text-foreground/90">
-                              {lIdx + 1}. {l.title}
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {modDurationSeconds > 0 && (
+                            <span className="hidden sm:inline font-mono text-[10px] text-muted-foreground tabular-nums">
+                              {formatDurationSeconds(modDurationSeconds)}
                             </span>
-                            <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
-                              {l.durationSeconds
-                                ? formatDurationSeconds(l.durationSeconds)
-                                : "—"}
-                            </span>
+                          )}
+                          <Badge variant="outline" className="tabular-nums text-[10px]">
+                            {mod.lessons.length}{" "}
+                            {mod.lessons.length === 1 ? "lesson" : "lessons"}
+                          </Badge>
+                        </span>
+                      </button>
+
+                      <div
+                        id={panelId}
+                        aria-hidden={!expanded}
+                        className={cn(
+                          "grid transition-[grid-template-rows] duration-200 ease-out",
+                          expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+                        )}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="divide-y divide-border/60 bg-muted/20 px-4 sm:px-6 py-1">
+                            {mod.lessons.map((l, lIdx) => (
+                              <div
+                                key={`${lIdx}-${l.title}`}
+                                className="flex items-center justify-between gap-2 py-1.5 text-[11px]"
+                              >
+                                <span className="truncate text-foreground/90">
+                                  {lIdx + 1}. {l.title}
+                                </span>
+                                <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
+                                  {l.durationSeconds
+                                    ? formatDurationSeconds(l.durationSeconds)
+                                    : "—"}
+                                </span>
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <DialogFooter>
