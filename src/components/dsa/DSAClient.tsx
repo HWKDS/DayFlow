@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Bookmark,
   CheckCircle2,
   ExternalLink,
   Flame,
   Lock,
+  PlaySquare,
   Plus,
   RotateCcw,
   Search,
@@ -590,6 +592,11 @@ export function DSAClient(props: DSAClientProps) {
                     </a>
                   </Button>
                 )}
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/visualizer?slug=${editing.slug}`}>
+                    <PlaySquare className="h-3.5 w-3.5" /> Visualize
+                  </Link>
+                </Button>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

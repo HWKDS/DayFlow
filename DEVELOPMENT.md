@@ -1,8 +1,8 @@
 # DAYFLOW — Development Log
 
 ## Status Overview
-- **Current Phase:** Phase 8 — Ready for MongoDB Atlas & Vercel Deployment
-- **Deployment Status:** Production build verified locally; ready for live MongoDB Atlas env vars (`MONGODB_URI`, `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) and Vercel deployment.
+- **Current Phase:** Phase 9 — Interactive Code Visualizer complete (ready for live Atlas + Vercel deployment)
+- **Deployment Status:** Production build verified locally; ready for live MongoDB Atlas env vars (`MONGODB_URI`, `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) and optional `NVIDIA_API_KEY` for AI explanations.
 
 ## Completed Phases
 - [x] **Phase 1 — Environment Inspection**
@@ -33,6 +33,13 @@
   - `npm run build`: Passed cleanly (exit code 0). Note: minor non-blocking Next.js Edge Runtime warning from `jose`'s unused `deflate.js` helper.
   - `npm test`: **4/4 test files, 13/13 tests passed** against real in-memory MongoDB (`mongodb-memory-server`).
   - Browser verification (`http://localhost:3000`): Unauthenticated `/` redirects cleanly to `/login`, 0 console errors, dark/light theme toggle verified, mobile viewport (`390x844`) verified with no horizontal overflow.
+- [x] **Phase 9 — Interactive Code Visualizer (`/visualizer`)**
+  - Added `VisualizerSolution` Mongoose model (`src/lib/models/VisualizerSolution.ts`) with per-user ownership and compound indexes.
+  - Added authenticated REST APIs: `GET/POST /api/visualizer/solutions`, `GET/PATCH/DELETE /api/visualizer/solutions/[id]`, and optional `POST /api/visualizer/explain` (NVIDIA NIM-ready via `NVIDIA_API_KEY`, zero AI dependencies, trace-grounded offline fallback).
+  - Built genuine JavaScript AST execution-tracing engine (`src/lib/visualizer/`) using `acorn` + `astring`: captures real line numbers, loop iterations, conditional branches (`true`/`false`), variables, arrays (with auto-detected Two Pointers & Sliding Windows), Sets, Maps, call stack, console logs, and return values.
+  - Enforced browser-only isolated execution via opaque-origin `<iframe sandbox="allow-scripts">` hosting a Blob Web Worker with disabled network globals (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator.sendBeacon`), hard `worker.terminate()` timeouts, step/depth/size limits, and AST blocking of `import`/`export`, `eval`, `Function`, DOM/storage globals, `async`/`await`, generators, classes, and `with`.
+  - Built `/visualizer` responsive workspace, synchronized line-highlighting editor, playback bar (`0.5x`/`1x`/`2x`/`4x`, timeline slider, prev/next/reset/play/pause), NeetCode 150 presets (12 starter solutions with verified example cases), navigation item in `AppShell.tsx`, and "Visualize" shortcut from `/dsa` problem modal.
+  - Added 15 new automated tests: **6/6 test files, 28/28 tests passed**.
 
 ## Remaining User Setup (External Credentials)
 1. Create `.env.local` from `.env.example` and set:
@@ -58,7 +65,9 @@
 - `tests/task.service.test.ts` — **3 passed / 3**
 - `tests/course.service.test.ts` — **1 passed / 1**
 - `tests/auth.security.test.ts` — **3 passed / 3**
-- **Total: 13 passed / 13 (4/4 files)**
+- `tests/visualizer.engine.test.ts` — **12 passed / 12**
+- `tests/visualizer.service.test.ts` — **3 passed / 3**
+- **Total: 28 passed / 28 (6/6 files)**
 
 ## Known Notes
 - Next.js emits a non-blocking warning during `next build` because `jose` includes `deflate.js` in its webapi barrel import used by Edge Middleware. HS256 JWT verification does not use compression APIs and works cleanly at runtime.

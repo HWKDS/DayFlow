@@ -144,3 +144,47 @@ export const updateSettingsSchema = z.object({
   defaultPriority: z.enum(PRIORITIES).optional(),
   autoGenerateRecurring: z.boolean().optional(),
 });
+
+export const createVisualizerSolutionSchema = z.object({
+  problemId: z.string().min(1, "Problem ID is required"),
+  title: z.string().trim().min(1, "Solution title is required").max(160),
+  language: z
+    .enum(["javascript", "typescript", "python", "cpp", "java"])
+    .default("javascript"),
+  code: z.string().min(1, "Code is required").max(30000),
+  customInput: z.string().max(10000).optional().default(""),
+  notes: z.string().max(5000).optional().default(""),
+  isDefault: z.boolean().optional().default(false),
+});
+
+export const updateVisualizerSolutionSchema = z.object({
+  title: z.string().trim().min(1).max(160).optional(),
+  language: z
+    .enum(["javascript", "typescript", "python", "cpp", "java"])
+    .optional(),
+  code: z.string().min(1).max(30000).optional(),
+  customInput: z.string().max(10000).optional(),
+  notes: z.string().max(5000).optional(),
+  isDefault: z.boolean().optional(),
+});
+
+export const visualizerExplainSchema = z.object({
+  problemTitle: z.string().trim().min(1).max(200),
+  language: z.string().trim().max(40).default("javascript"),
+  code: z.string().min(1).max(30000),
+  stepIndex: z.number().int().min(0),
+  totalSteps: z.number().int().min(1),
+  line: z.number().int().min(1),
+  event: z.string().trim().max(40),
+  lineCode: z.string().max(1000).optional().default(""),
+  description: z.string().max(1000).optional().default(""),
+  loopIteration: z.number().int().nullable().optional(),
+  operationSummary: z.string().max(400).nullable().optional(),
+  nextStepSummary: z.string().max(400).nullable().optional(),
+  variables: z.record(z.unknown()).optional().default({}),
+  previousVariables: z.record(z.unknown()).optional(),
+  branchTaken: z.boolean().nullable().optional(),
+  returnValue: z.unknown().optional(),
+  callStack: z.array(z.string()).max(64).optional().default([]),
+  question: z.string().max(600).optional(),
+});

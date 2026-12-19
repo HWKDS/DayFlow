@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PlaySquare,
   Plus,
   Settings,
   X,
@@ -27,6 +28,7 @@ import type { Priority } from "@/lib/constants";
 const NAV_ITEMS = [
   { href: "/", label: "Today", icon: LayoutDashboard },
   { href: "/dsa", label: "NeetCode 150", icon: Code2 },
+  { href: "/visualizer", label: "Code Visualizer", icon: PlaySquare },
   { href: "/courses", label: "Courses", icon: BookOpen },
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },

@@ -8,3 +8,4 @@ export { CourseLesson } from "./CourseLesson";
 export { Task } from "./Task";
 export { TaskOccurrence } from "./TaskOccurrence";
 export { ActivityLog } from "./ActivityLog";
+export { VisualizerSolution } from "./VisualizerSolution";
