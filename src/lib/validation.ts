@@ -1,0 +1,146 @@
+import { z } from "zod";
+import {
+  COURSE_PLATFORMS,
+  COURSE_STATUSES,
+  DIFFICULTIES,
+  DSA_STATUSES,
+  PRIORITIES,
+  RECURRENCE_TYPES,
+} from "@/lib/constants";
+import { isValidDateKey, isValidTimeZone } from "@/lib/date";
+import { isValidHttpUrl } from "@/lib/utils";
+
+const dateKeySchema = z
+  .string()
+  .refine(isValidDateKey, "Date must be in YYYY-MM-DD format");
+
+const optionalUrlSchema = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine(isValidHttpUrl, "Must be a valid http(s) URL")
+  .optional()
+  .or(z.literal(""));
+
+export const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address"),
+  password: z.string().min(1, "Password is required").max(200),
+});
+
+export const dsaProgressUpdateSchema = z.object({
+  status: z.enum(DSA_STATUSES).optional(),
+  notes: z.string().max(10000).optional(),
+  needsRevision: z.boolean().optional(),
+  timeSpentMinutes: z.number().int().min(0).max(1440).nullable().optional(),
+  date: dateKeySchema.optional(),
+});
+
+export const dsaAssignManualSchema = z.object({
+  problemId: z.string().min(1),
+  date: dateKeySchema.optional(),
+});
+
+export const dsaImportItemSchema = z.object({
+  slug: z.string().trim().min(1).max(200).optional(),
+  title: z.string().trim().min(1).max(250),
+  topic: z.string().trim().min(1).max(120),
+  topicOrder: z.number().int().min(1).max(100).optional(),
+  problemOrder: z.number().int().min(1).max(500).optional(),
+  globalOrder: z.number().int().min(1).max(1000).optional(),
+  difficulty: z.enum(DIFFICULTIES),
+  leetcodeUrl: z
+    .string()
+    .trim()
+    .url("Valid LeetCode URL required")
+    .refine(isValidHttpUrl, "URL must use http or https"),
+  neetcodeUrl: optionalUrlSchema,
+});
+
+export const createCourseSchema = z.object({
+  title: z.string().trim().min(1, "Course title is required").max(200),
+  platform: z.enum(COURSE_PLATFORMS).default("Udemy"),
+  url: optionalUrlSchema,
+  instructor: z.string().trim().max(150).optional().default(""),
+  description: z.string().trim().max(2000).optional().default(""),
+  priority: z.enum(PRIORITIES).default("medium"),
+  status: z.enum(COURSE_STATUSES).default("active"),
+  initialModules: z.array(z.string().trim().min(1).max(200)).optional(),
+});
+
+export const updateCourseSchema = createCourseSchema.partial().omit({
+  initialModules: true,
+});
+
+export const createModuleSchema = z.object({
+  title: z.string().trim().min(1, "Module title is required").max(200),
+  description: z.string().trim().max(1000).optional().default(""),
+});
+
+export const createLessonSchema = z.object({
+  moduleId: z.string().min(1),
+  title: z.string().trim().min(1, "Lesson title is required").max(250),
+  description: z.string().trim().max(2000).optional().default(""),
+  resourceUrl: optionalUrlSchema,
+  estimatedMinutes: z.number().int().min(1).max(1440).optional().default(20),
+  scheduledDate: dateKeySchema.nullable().optional(),
+});
+
+export const updateLessonSchema = z.object({
+  title: z.string().trim().min(1).max(250).optional(),
+  description: z.string().trim().max(2000).optional(),
+  resourceUrl: optionalUrlSchema,
+  estimatedMinutes: z.number().int().min(1).max(1440).optional(),
+  completed: z.boolean().optional(),
+  scheduledDate: dateKeySchema.nullable().optional(),
+  moduleId: z.string().min(1).optional(),
+  order: z.number().int().min(0).optional(),
+});
+
+export const recurrenceSchema = z.object({
+  type: z.enum(RECURRENCE_TYPES).default("none"),
+  interval: z.number().int().min(1).max(365).default(1),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  endDate: dateKeySchema.nullable().optional(),
+});
+
+export const createTaskSchema = z.object({
+  title: z.string().trim().min(1, "Task title is required").max(250),
+  description: z.string().trim().max(3000).optional().default(""),
+  category: z.string().trim().min(1).max(60).default("Personal"),
+  priority: z.enum(PRIORITIES).default("medium"),
+  dueDate: dateKeySchema.nullable().optional(),
+  estimatedMinutes: z.number().int().min(1).max(1440).optional().default(30),
+  recurrence: recurrenceSchema.optional(),
+  startDate: dateKeySchema.optional(),
+});
+
+export const updateTaskSchema = z.object({
+  title: z.string().trim().min(1).max(250).optional(),
+  description: z.string().trim().max(3000).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  dueDate: dateKeySchema.nullable().optional(),
+  estimatedMinutes: z.number().int().min(1).max(1440).optional(),
+  recurrence: recurrenceSchema.optional(),
+  status: z.enum(["active", "completed", "paused", "archived"]).optional(),
+});
+
+export const updateOccurrenceSchema = z.object({
+  status: z.enum(["pending", "completed", "skipped"]),
+  timeSpentMinutes: z.number().int().min(0).max(1440).optional(),
+});
+
+export const updateSettingsSchema = z.object({
+  dailyDsaTarget: z.number().int().min(1).max(15).optional(),
+  timezone: z
+    .string()
+    .trim()
+    .refine(isValidTimeZone, "Invalid IANA timezone")
+    .optional(),
+  theme: z.enum(["light", "dark", "system"]).optional(),
+  autoScheduleDsa: z.boolean().optional(),
+  topicOrder: z.array(z.string().trim().min(1).max(120)).min(1).optional(),
+  taskCategories: z.array(z.string().trim().min(1).max(60)).min(1).max(30).optional(),
+  defaultPriority: z.enum(PRIORITIES).optional(),
+  autoGenerateRecurring: z.boolean().optional(),
+});
