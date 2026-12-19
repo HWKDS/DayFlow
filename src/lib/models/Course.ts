@@ -23,6 +23,8 @@ export interface ICourse extends Document {
   url?: string;
   instructor?: string;
   description?: string;
+  thumbnailUrl?: string;
+  totalDurationSeconds?: number;
   priority: Priority;
   status: CourseStatus;
   modules: ICourseModule[];
@@ -89,6 +91,16 @@ const CourseSchema = new Schema<ICourse>(
       trim: true,
       default: "",
       maxlength: 2000,
+    },
+    thumbnailUrl: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    totalDurationSeconds: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     priority: {
       type: String,

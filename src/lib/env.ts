@@ -11,6 +11,7 @@ export const OPTIONAL_ENV_VARS = [
   "NVIDIA_NIM_MODEL",
   "NVIDIA_NIM_BASE_URL",
   "NVIDIA_NIM_TIMEOUT_MS",
+  "YOUTUBE_API_KEY",
 ] as const;
 
 export interface EnvValidationResult {

@@ -9,6 +9,7 @@ export interface ICourseLesson extends Document {
   description?: string;
   resourceUrl?: string;
   estimatedMinutes?: number;
+  durationSeconds?: number;
   order: number;
   completed: boolean;
   completedDate?: string; // YYYY-MM-DD
@@ -56,6 +57,10 @@ const CourseLessonSchema = new Schema<ICourseLesson>(
       min: 1,
       max: 1440,
       default: 20,
+    },
+    durationSeconds: {
+      type: Number,
+      min: 0,
     },
     order: {
       type: Number,

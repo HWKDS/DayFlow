@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DAYFLOW Course Helper</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="header">
+    <div class="logo">D</div>
+    <div>
+      <h1>DAYFLOW Helper</h1>
+      <p class="subtitle">Visible Curriculum Extractor</p>
+    </div>
+  </div>
+
+  <p class="note">
+    Expand the course sections on the page first, then click <strong>Extract Curriculum</strong>. Only visibly rendered text is read — never cookies, credentials, or private APIs.
+  </p>
+
+  <button id="extractBtn" class="btn primary">Extract Visible Curriculum</button>
+
+  <div id="status" class="status hidden"></div>
+
+  <div id="summary" class="summary hidden">
+    <div class="stat-row"><span class="label">Course</span><span id="sumTitle" class="val truncate"></span></div>
+    <div class="stat-row"><span class="label">Instructor</span><span id="sumInstructor" class="val truncate"></span></div>
+    <div class="stats-grid">
+      <div class="stat-box"><strong id="sumModules">0</strong><span>Modules</span></div>
+      <div class="stat-box"><strong id="sumLessons">0</strong><span>Lessons</span></div>
+      <div class="stat-box"><strong id="sumDurations">0</strong><span>With duration</span></div>
+      <div class="stat-box"><strong id="sumTotalDur">0m</strong><span>Total</span></div>
+    </div>
+    <div id="warnings" class="warnings hidden"></div>
+
+    <div class="actions">
+      <button id="copyBtn" class="btn primary">Copy JSON for DAYFLOW</button>
+      <a id="openLink" class="btn outline" href="http://localhost:3000/courses" target="_blank" rel="noopener noreferrer">Open DAYFLOW Courses</a>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

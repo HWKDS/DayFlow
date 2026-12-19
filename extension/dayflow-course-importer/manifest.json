@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "DAYFLOW Course Curriculum Helper",
+  "version": "1.0.0",
+  "description": "Reads publicly visible course curriculum already rendered in your active tab (e.g., Udemy) and copies structured JSON for one-click import into DAYFLOW. Zero cookies, zero bypass, zero credentials.",
+  "permissions": ["activeTab", "scripting"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Extract Curriculum for DAYFLOW"
+  }
+}

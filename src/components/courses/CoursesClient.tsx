@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  DownloadCloud,
   ExternalLink,
   FolderPlus,
   Loader2,
@@ -36,6 +37,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState, PriorityBadge } from "@/components/shared/badges";
+import { ImportCourseDialog } from "@/components/courses/ImportCourseDialog";
+import { formatDurationSeconds } from "@/lib/course-importer/duration";
 import type { CourseDTO, LessonDTO } from "@/services/course.service";
 
 export function CoursesClient({
@@ -52,6 +55,7 @@ export function CoursesClient({
 
   // Create Course Modal
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [cTitle, setCTitle] = useState("");
   const [cPlatform, setCPlatform] = useState<CoursePlatform>("Udemy");
   const [cUrl, setCUrl] = useState("");
@@ -257,10 +261,20 @@ export function CoursesClient({
             Track Udemy, YouTube, Coursera courses, modules, and individual lessons.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} size="sm">
-          <Plus className="h-4 w-4" />
-          New Course
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setImportOpen(true)}
+            size="sm"
+          >
+            <DownloadCloud className="h-4 w-4" />
+            Import Course
+          </Button>
+          <Button onClick={() => setCreateOpen(true)} size="sm">
+            <Plus className="h-4 w-4" />
+            New Course
+          </Button>
+        </div>
       </div>
 
       {/* Overall Summary */}
@@ -350,6 +364,12 @@ export function CoursesClient({
                         {course.instructor && (
                           <p className="text-xs text-muted-foreground">
                             Instructor: {course.instructor}
+                          </p>
+                        )}
+                        {course.totalDurationSeconds > 0 && (
+                          <p className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                            <Clock className="h-3 w-3" />
+                            {formatDurationSeconds(course.totalDurationSeconds)} total
                           </p>
                         )}
                       </div>
@@ -493,7 +513,9 @@ export function CoursesClient({
                                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                                           <span className="inline-flex items-center gap-1">
                                             <Clock className="h-3 w-3" />
-                                            {formatDuration(lesson.estimatedMinutes)}
+                                            {lesson.durationSeconds
+                                              ? formatDurationSeconds(lesson.durationSeconds)
+                                              : formatDuration(lesson.estimatedMinutes)}
                                           </span>
                                           {isScheduledToday && (
                                             <Badge variant="info">Today</Badge>
@@ -562,6 +584,16 @@ export function CoursesClient({
           })}
         </div>
       )}
+
+      {/* Import Course Modal */}
+      <ImportCourseDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={(importedCourse) => {
+          setCourses((prev) => [importedCourse, ...prev]);
+          setExpandedCourseId(importedCourse.id);
+        }}
+      />
 
       {/* Create Course Modal */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

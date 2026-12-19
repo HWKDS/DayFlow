@@ -16,6 +16,7 @@ export interface LessonDTO {
   description: string;
   resourceUrl: string;
   estimatedMinutes: number;
+  durationSeconds?: number;
   order: number;
   completed: boolean;
   completedDate?: string;
@@ -41,6 +42,8 @@ export interface CourseDTO {
   url: string;
   instructor: string;
   description: string;
+  thumbnailUrl: string;
+  totalDurationSeconds: number;
   priority: Priority;
   status: CourseStatus;
   totalLessons: number;
@@ -60,6 +63,7 @@ export function serializeLesson(l: ICourseLesson): LessonDTO {
     description: l.description || "",
     resourceUrl: l.resourceUrl || "",
     estimatedMinutes: l.estimatedMinutes || 20,
+    durationSeconds: l.durationSeconds,
     order: l.order,
     completed: Boolean(l.completed),
     completedDate: l.completedDate,
@@ -134,6 +138,8 @@ function buildCourseDTO(course: ICourse, lessons: ICourseLesson[]): CourseDTO {
     url: course.url || "",
     instructor: course.instructor || "",
     description: course.description || "",
+    thumbnailUrl: course.thumbnailUrl || "",
+    totalDurationSeconds: course.totalDurationSeconds || 0,
     priority: course.priority,
     status: course.status,
     totalLessons,

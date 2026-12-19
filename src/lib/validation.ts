@@ -188,3 +188,53 @@ export const visualizerExplainSchema = z.object({
   callStack: z.array(z.string()).max(64).optional().default([]),
   question: z.string().max(600).optional(),
 });
+
+export const courseImportPreviewSchema = z
+  .object({
+    url: z.string().trim().max(2000).optional().default(""),
+    syllabusText: z.string().max(200000).optional().default(""),
+    extensionJson: z.string().max(500000).optional().default(""),
+    title: z.string().trim().max(200).optional().default(""),
+    instructor: z.string().trim().max(150).optional().default(""),
+    platform: z.enum(COURSE_PLATFORMS).optional(),
+  })
+  .refine(
+    (data) =>
+      Boolean(data.url.trim()) ||
+      Boolean(data.syllabusText.trim()) ||
+      Boolean(data.extensionJson.trim()),
+    "Provide a course URL, pasted syllabus text, or extension JSON."
+  );
+
+export const courseImportConfirmSchema = z.object({
+  platform: z.enum(COURSE_PLATFORMS),
+  sourceUrl: optionalUrlSchema,
+  title: z.string().trim().min(1, "Course title is required").max(200),
+  description: z.string().trim().max(2000).optional().default(""),
+  instructor: z.string().trim().max(150).optional().default(""),
+  thumbnailUrl: optionalUrlSchema,
+  priority: z.enum(PRIORITIES).optional().default("medium"),
+  allowDuplicate: z.boolean().optional().default(false),
+  modules: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        description: z.string().trim().max(1000).optional().default(""),
+        order: z.number().int().min(0),
+        lessons: z
+          .array(
+            z.object({
+              title: z.string().trim().min(1).max(250),
+              description: z.string().trim().max(2000).optional().default(""),
+              resourceUrl: optionalUrlSchema,
+              durationSeconds: z.number().int().min(0).max(86400).optional(),
+              order: z.number().int().min(0),
+            })
+          )
+          .min(1)
+          .max(500),
+      })
+    )
+    .min(1, "At least one module with lessons is required")
+    .max(200),
+});
