@@ -1,4 +1,8 @@
 import mongoose from "mongoose";
+import dns from "node:dns";
+
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+console.log("[MongoDB] DNS servers:", dns.getServers());
 
 interface MongooseCache {
   conn: typeof mongoose | null;
