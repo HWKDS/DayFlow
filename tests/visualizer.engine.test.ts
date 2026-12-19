@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import vm from "node:vm";
 import { instrumentJavaScript } from "@/lib/visualizer/instrumenter";
 import { buildSandboxIframeHtml } from "@/lib/visualizer/sandbox-runner";
@@ -303,5 +305,25 @@ describe("Code Visualizer JavaScript Tracing Engine", () => {
     expect(postedResult!.ok).toBe(true);
     expect(postedResult!.output?.value).toBe("true");
     expect(postedResult!.steps.length).toBeGreaterThan(5);
+  });
+
+  it("never calls document-scrolling APIs (scrollIntoView / window.scrollTo) in visualizer UI components", () => {
+    const dir = path.resolve(process.cwd(), "src/components/visualizer");
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith(".tsx"));
+    expect(files.length).toBeGreaterThan(0);
+
+    for (const file of files) {
+      const content = fs.readFileSync(path.join(dir, file), "utf-8");
+      // Strip single-line comments so explanatory comments don't trigger false positives
+      const codeOnly = content.replace(/\/\/.*$/gm, "");
+      expect(codeOnly, `${file} must not call scrollIntoView`).not.toMatch(/\.scrollIntoView\s*\(/);
+      expect(codeOnly, `${file} must not call window.scrollTo`).not.toMatch(/window\.scrollTo\s*\(/);
+      expect(codeOnly, `${file} must not call window.scroll`).not.toMatch(/window\.scroll\s*\(/);
+      expect(codeOnly, `${file} must not call window.scrollBy`).not.toMatch(/window\.scrollBy\s*\(/);
+    }
+
+    const editorContent = fs.readFileSync(path.join(dir, "CodeEditorPanel.tsx"), "utf-8");
+    expect(editorContent).toContain("container.scrollTop");
+    expect(editorContent).toContain("scrollContainerRef");
   });
 });

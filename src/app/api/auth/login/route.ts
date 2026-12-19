@@ -36,8 +36,15 @@ export async function POST(request: NextRequest) {
     }
 
     await connectDB();
-    // Safe idempotent initial admin & NeetCode 150 setup on first login
-    await ensureAdminUser();
+    // Safe one-time bootstrap ONLY when no user accounts exist yet.
+    // Avoids seeding on every login or serverless cold start; use `npm run seed` explicitly otherwise.
+    const userCount = await User.estimatedDocumentCount();
+    if (userCount === 0) {
+      await ensureAdminUser();
+      ensureNeetCode150Seeded().catch((err) =>
+        console.error("[Seed Warning]", err)
+      );
+    }
 
     const user = await User.findOne({ email: email.toLowerCase() }).select(
       "+passwordHash email name role"
@@ -55,11 +62,6 @@ export async function POST(request: NextRequest) {
     resetRateLimit(rateKey);
     user.lastLoginAt = new Date();
     await user.save();
-
-    // Ensure NeetCode 150 dataset is available without blocking auth errors
-    ensureNeetCode150Seeded().catch((err) =>
-      console.error("[Seed Warning]", err)
-    );
 
     const token = await createSessionToken({
       userId: user._id.toString(),

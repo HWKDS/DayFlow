@@ -1,74 +1,72 @@
 # DAYFLOW — Development Log
 
 ## Status Overview
-- **Current Phase:** Phase 9 — Interactive Code Visualizer complete (ready for live Atlas + Vercel deployment)
-- **Deployment Status:** Production build verified locally; ready for live MongoDB Atlas env vars (`MONGODB_URI`, `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) and optional `NVIDIA_API_KEY` for AI explanations.
+- **Current Phase:** Phase 10 — Production Readiness, Deployment Preparation & Collapsible Sidebar complete
+- **Deployment Status:** Codebase production-ready, clean build verified, ready to push `main` and deploy on Vercel with production environment variables.
 
 ## Completed Phases
 - [x] **Phase 1 — Environment Inspection**
-  - Clean git repository at `d:\Coding\DayFlow` linked to `https://github.com/HWKDS/DayFlow.git` (`main`).
+  - Git repository at `d:\Coding\DayFlow` linked to `https://github.com/HWKDS/DayFlow.git` (`main`).
   - Verified Node `v24.18.0`, npm `12.2.3`, git `2.45.1`.
-  - Downloaded & normalized verified **NeetCode 150** dataset (`data/neetcode150.json`): 18 canonical topics, 150 unique problems (`28 Easy`, `101 Medium`, `21 Hard`) with real LeetCode & NeetCode URLs from `krmanik/Anki-NeetCode`.
+  - Downloaded & normalized verified **NeetCode 150** dataset (`data/neetcode150.json`): 18 topics, 150 unique problems (`28 Easy`, `101 Medium`, `21 Hard`).
 - [x] **Phase 2 — Foundation**
-  - Next.js 15.5 (App Router) + React 19 + TypeScript + Tailwind CSS v4 + Radix UI primitives + Recharts + Lucide React.
-  - All 10 Mongoose models with validation and unique compound indexes (`User`, `UserSettings`, `DSAProblem`, `DSAProgress`, `DailyPlan`, `Course`, `CourseLesson`, `Task`, `TaskOccurrence`, `ActivityLog`).
+  - Next.js 15.5 (App Router), React 19, TypeScript, Tailwind CSS v4, Radix UI, Recharts, Lucide React.
+  - 11 Mongoose models with validation and unique compound indexes (`User`, `UserSettings`, `DSAProblem`, `DSAProgress`, `DailyPlan`, `Course`, `CourseLesson`, `Task`, `TaskOccurrence`, `ActivityLog`, `VisualizerSolution`).
 - [x] **Phase 3 — Authentication & Security**
-  - Private single-owner login (no public registration).
-  - Password hashing with `bcryptjs` (cost 12).
-  - Signed HS256 JWT stored in `HttpOnly`, `SameSite=Lax`, `Secure` (production) cookies via `jose`.
-  - Login rate limiting (`src/lib/rate-limit.ts`), Zod request validation, live MongoDB user verification on every authenticated API route, and route-protecting `src/middleware.ts`.
-  - Security headers configured in `next.config.ts`.
+  - Single-owner login (no public registration), `bcryptjs` (cost 12), HTTP-only HS256 JWT cookies (`jose`), login rate limiting (`src/lib/rate-limit.ts`), Zod validation, `requireAuth()` across all 24 non-auth API routes, Next.js middleware, and security headers.
 - [x] **Phase 4 — NeetCode 150 DSA Engine**
-  - Idempotent seeding (`scripts/seed.ts` and `ensureNeetCode150Seeded()`).
-  - Deterministic daily scheduler preserving carryover assignments, preventing duplicates via unique index `{ userId, date }`, keeping `assigned` distinct from `solved`, supporting target increases without removals, manual extra assignments, reopen, notes, revision flag, time tracking, and JSON import.
+  - Idempotent seeding, deterministic daily scheduler, carryover preservation, `{ userId, date }` unique index, Locked/Active/Completed topic progression, reopen, notes, revision flag, time tracking, and JSON import.
 - [x] **Phase 5 — Courses & Tasks**
-  - Course CRUD, module management, lesson CRUD, automatic module/course/overall progress recalculation, and scheduling lessons straight to Today's Dashboard.
-  - General Task CRUD with one-time, daily, weekly (weekday picker), and custom recurrence rules; idempotent `TaskOccurrence` generation (`{ userId, taskId, date }`) preserving historical completions independently.
+  - Course/module/lesson CRUD with automatic progress recalculation and Today scheduling.
+  - One-time and recurring tasks (daily/weekly/custom) with independent `TaskOccurrence` records preserving history.
 - [x] **Phase 6 — Frontend**
-  - Responsive Linear/Notion-inspired UI with light/dark theme toggle, desktop persistent sidebar, mobile top bar + drawer + bottom nav, and global `Quick Add` dialog (`⌘K` / `Ctrl+K`).
-  - Pages implemented: `/` (Dashboard with optimistic checkbox updates & rollback), `/dsa`, `/courses`, `/tasks`, `/calendar` (Calendar + History tabs), `/analytics` (Recharts + 365-day heatmap + streaks), `/settings` (preferences, topic ordering, categories, JSON/CSV export, DSA import), and `/login`.
-- [x] **Phase 7 — Integration, Automated Tests & Build**
-  - `npm run typecheck`: Passed (0 errors).
-  - `npm run lint`: Passed (0 errors, 0 warnings after cleanup).
-  - `npm run build`: Passed cleanly (exit code 0). Note: minor non-blocking Next.js Edge Runtime warning from `jose`'s unused `deflate.js` helper.
-  - `npm test`: **4/4 test files, 13/13 tests passed** against real in-memory MongoDB (`mongodb-memory-server`).
-  - Browser verification (`http://localhost:3000`): Unauthenticated `/` redirects cleanly to `/login`, 0 console errors, dark/light theme toggle verified, mobile viewport (`390x844`) verified with no horizontal overflow.
-- [x] **Phase 9 — Interactive Code Visualizer (`/visualizer`)**
-  - Added `VisualizerSolution` Mongoose model (`src/lib/models/VisualizerSolution.ts`) with per-user ownership and compound indexes.
-  - Added authenticated REST APIs: `GET/POST /api/visualizer/solutions`, `GET/PATCH/DELETE /api/visualizer/solutions/[id]`, and optional `POST /api/visualizer/explain` (NVIDIA NIM-ready via `NVIDIA_API_KEY`, zero AI dependencies, trace-grounded offline fallback).
-  - Built genuine JavaScript AST execution-tracing engine (`src/lib/visualizer/`) using `acorn` + `astring`: captures real line numbers, loop iterations, conditional branches (`true`/`false`), variables, arrays (with auto-detected Two Pointers & Sliding Windows), Sets, Maps, call stack, console logs, and return values.
-  - Enforced browser-only isolated execution via opaque-origin `<iframe sandbox="allow-scripts">` hosting a Blob Web Worker with disabled network globals (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator.sendBeacon`), hard `worker.terminate()` timeouts, step/depth/size limits, and AST blocking of `import`/`export`, `eval`, `Function`, DOM/storage globals, `async`/`await`, generators, classes, and `with`.
-  - Built `/visualizer` responsive workspace, synchronized line-highlighting editor, playback bar (`0.5x`/`1x`/`2x`/`4x`, timeline slider, prev/next/reset/play/pause), NeetCode 150 presets (12 starter solutions with verified example cases), navigation item in `AppShell.tsx`, and "Visualize" shortcut from `/dsa` problem modal.
-  - Added 15 new automated tests: **6/6 test files, 28/28 tests passed**.
-
-## Remaining User Setup (External Credentials)
-1. Create `.env.local` from `.env.example` and set:
-   - `MONGODB_URI` (MongoDB Atlas connection string)
-   - `MONGODB_DB=dayflow`
-   - `AUTH_SECRET` (random 32+ char string)
-   - `ADMIN_EMAIL`
-   - `ADMIN_PASSWORD`
-2. Run `npm run seed` locally (or sign in once after starting the app).
-3. Push to GitHub and import into Vercel, adding the same 5 environment variables in Vercel Project Settings.
+  - Responsive Linear/Notion-inspired UI with light/dark themes, Quick Add (`⌘K`), Dashboard, DSA Roadmap, Courses, Tasks, Calendar/History, Analytics (Recharts + 365-day heatmap), and Settings.
+- [x] **Phase 7–8 — Integration, Testing & Initial Docs**
+  - Automated Vitest suite backed by `mongodb-memory-server`, local production build verified, `README.md` & `DEVELOPMENT.md` created.
+- [x] **Phase 9 — Interactive Code Visualizer & Execution Canvas (`/visualizer`)**
+  - `VisualizerSolution` Mongoose model + authenticated REST APIs + `acorn`/`astring` AST tracer capturing real `Set`/`Map`/`Array` operations (`before`/`after`/`result`) and `arrayAccesses`.
+  - Browser-only isolated execution inside opaque-origin `<iframe sandbox="allow-scripts">` + Blob Web Worker with disabled network globals, CSP `connect-src 'none'`, hard `worker.terminate()` timeouts, and step/depth/size limits.
+  - `ExecutionCanvas.tsx` DOM/SVG visualizer (arrays, strings, stacks/queues, Sets, Maps, two pointers, sliding windows, dual duplicate highlighting), container-only `scrollTop` active-line sync (fixed `scrollIntoView()` document scrolling), and collapsible Inspector panel.
+  - Fixed NVIDIA NIM `AbortError` (`15,822ms` → `~1.4s`) by disabling extended thinking by default (`chat_template_kwargs.enable_thinking = false`), adding configurable `NVIDIA_NIM_TIMEOUT_MS` (default `30000ms`), `maxDuration = 60`, focused code window payload, structured 4-part JSON parsing, HTTP `504` timeout handling, client-side caching, Retry button, and deterministic offline fallback.
+- [x] **Phase 10 — Production Readiness, Security Audit & Collapsible Sidebar**
+  - Implemented completely hideable desktop sidebar in `AppShell.tsx` (`-translate-x-full pointer-events-none invisible`, zero blank space via `lg:pl-0`, expanded `max-w-[1440px]` main container), `localStorage` persistence via `src/lib/sidebar-preference.ts` without hydration mismatch, `Ctrl+B` / `Cmd+B` shortcut guarded against inputs/editors, accessible `aria-label`/`aria-expanded`/`aria-controls`, and independent mobile drawer & bottom nav preserved.
+  - Added independent **Hide/Show Inspector** toggle in `VisualizerClient.tsx`.
+  - Cleaned `src/lib/db.ts`: removed temporary diagnostic `console.log` and verified standard `mongodb://` replica-set URI connects cleanly without global `dns.setServers()`.
+  - Added `src/lib/env.ts` for secret-safe environment validation (`validateEnv()`).
+  - Updated `src/app/api/auth/login/route.ts` to only run one-time bootstrap when `User.estimatedDocumentCount() === 0` (no seeding on every login/cold start).
+  - Documented serverless in-memory rate-limiting limitation in `src/lib/rate-limit.ts` and updated `.env.example` with `NVIDIA_NIM_TIMEOUT_MS`.
+  - Audited all 26 API route files: 24/24 non-auth routes call `requireAuth()`, 0 `NEXT_PUBLIC_` secret leaks, 0 server env refs in `src/components/`, `.env.local` excluded from Git tracking.
+  - Added `tests/phase10.readiness.test.ts` (6 tests).
 
 ## Important File Locations
 - `data/neetcode150.json` — Verified NeetCode 150 dataset (150 problems, 18 topics).
-- `scripts/seed.ts` — CLI seed script for NeetCode 150 & admin account.
-- `src/lib/models/` — All 10 Mongoose schemas & indexes.
-- `src/services/` — Business logic (`dsa.service.ts`, `task.service.ts`, `course.service.ts`, `dashboard.service.ts`, `calendar.service.ts`, `analytics.service.ts`, `bootstrap.ts`).
-- `src/app/api/` — Authenticated REST route handlers.
-- `src/app/(app)/` — Protected application pages.
-- `tests/` — Vitest automated test suite (`dsa`, `task`, `course`, `auth.security`).
+- `scripts/seed.ts` — Explicit idempotent CLI seed script.
+- `src/lib/db.ts` — Serverless-safe cached MongoDB connection.
+- `src/lib/env.ts` — Secret-safe environment validator.
+- `src/lib/sidebar-preference.ts` — Safe `localStorage` sidebar visibility helper.
+- `src/lib/models/` — 11 Mongoose models & indexes.
+- `src/lib/visualizer/` — AST instrumenter, runtime tracer, sandboxed iframe Worker runner, presets, heuristics.
+- `src/services/` — Core backend business logic (`dsa`, `course`, `task`, `dashboard`, `calendar`, `analytics`, `visualizer`, `visualizer-ai`, `bootstrap`).
+- `src/components/layout/AppShell.tsx` — Collapsible desktop sidebar + independent mobile navigation.
+- `tests/` — Vitest automated test suite (7 files).
 
 ## Test Results
 - `tests/dsa.service.test.ts` — **6 passed / 6**
 - `tests/task.service.test.ts` — **3 passed / 3**
 - `tests/course.service.test.ts` — **1 passed / 1**
 - `tests/auth.security.test.ts` — **3 passed / 3**
-- `tests/visualizer.engine.test.ts` — **12 passed / 12**
-- `tests/visualizer.service.test.ts` — **3 passed / 3**
-- **Total: 28 passed / 28 (6/6 files)**
+- `tests/visualizer.engine.test.ts` — **16 passed / 16**
+- `tests/visualizer.service.test.ts` — **4 passed / 4**
+- `tests/phase10.readiness.test.ts` — **6 passed / 6**
+- **Total: 39 passed / 39 (7/7 files)**
 
-## Known Notes
-- Next.js emits a non-blocking warning during `next build` because `jose` includes `deflate.js` in its webapi barrel import used by Edge Middleware. HS256 JWT verification does not use compression APIs and works cleanly at runtime.
-- Authenticated live dashboard/CRUD browsing against MongoDB Atlas requires the user's `MONGODB_URI` in `.env.local`.
+## Remaining Manual Deployment Steps
+1. Review and commit/push `main` to `https://github.com/HWKDS/DayFlow`.
+2. Import the repository into Vercel and configure the 5 required env vars (`MONGODB_URI`, `MONGODB_DB`, `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) plus optional `NVIDIA_*` vars.
+3. Ensure MongoDB Atlas database user (`readWrite` on `dayflow`) and network access rules are configured (note: `0.0.0.0/0` carries broader exposure than Static IPs / PrivateLink).
+4. Run `npm run seed` once against production Atlas if starting from an empty database (or sign in once on the deployed URL).
+
+## Known Limitations / Notes
+- In-memory login rate limiter (`src/lib/rate-limit.ts`) is per warm serverless instance on Vercel; use Upstash Redis / Vercel KV for global distributed enforcement.
+- Code Visualizer executes synchronous JavaScript only; TypeScript/Python/C++/Java remain saved-only.
+- Live authenticated browser check of the collapsible sidebar in the built-in browser pane requires signing in at `/login` first.

@@ -7,6 +7,11 @@ const store = new Map<string, RateLimitEntry>();
 /**
  * Sliding-window rate limiter keyed by client IP + email.
  * Default: max 8 attempts per 15 minutes.
+ *
+ * NOTE (Serverless Deployment): This store lives in process memory, so on
+ * multi-instance serverless platforms (such as Vercel), limits are enforced
+ * per warm instance rather than globally shared across regions. For strict
+ * distributed rate limiting, back this helper with Upstash Redis or Vercel KV.
  */
 export function checkRateLimit(
   key: string,

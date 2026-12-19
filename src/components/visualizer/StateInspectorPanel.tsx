@@ -347,7 +347,7 @@ export function StateInspectorPanel({
               No local variables initialized yet.
             </p>
           ) : (
-            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+            <div className="max-h-[200px] overflow-y-auto divide-y divide-border rounded-lg border border-border">
               {variableEntries.map(([key, val]) => {
                 const isChanged = changed.has(key);
                 return (

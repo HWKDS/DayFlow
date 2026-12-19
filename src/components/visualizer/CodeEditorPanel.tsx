@@ -74,14 +74,27 @@ export function CodeEditorPanel({
   executable: boolean;
 }) {
   const lines = code.split(/\r?\n/);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
 
+  // Scroll ONLY inside the code editor container — never call scrollIntoView(),
+  // which scrolls ancestor containers including the main browser window.
   useEffect(() => {
-    if (mode === "trace" && activeLineRef.current) {
-      activeLineRef.current.scrollIntoView({
-        block: "nearest",
-        behavior: "smooth",
-      });
+    if (mode !== "trace") return;
+    const container = scrollContainerRef.current;
+    const lineEl = activeLineRef.current;
+    if (!container || !lineEl) return;
+
+    const padding = 24;
+    const lineTop = lineEl.offsetTop;
+    const lineBottom = lineTop + lineEl.offsetHeight;
+    const viewTop = container.scrollTop;
+    const viewBottom = viewTop + container.clientHeight;
+
+    if (lineTop < viewTop + padding) {
+      container.scrollTop = Math.max(0, lineTop - padding);
+    } else if (lineBottom > viewBottom - padding) {
+      container.scrollTop = Math.max(0, lineBottom - container.clientHeight + padding);
     }
   }, [mode, activeStep?.index, activeStep?.line]);
 
@@ -139,7 +152,7 @@ export function CodeEditorPanel({
       </div>
 
       {mode === "edit" ? (
-        <div className="relative flex min-h-[300px] max-h-[460px] overflow-auto bg-zinc-50 dark:bg-zinc-950 font-mono text-[13px] leading-6">
+        <div className="relative flex h-[380px] overflow-auto bg-zinc-50 dark:bg-zinc-950 font-mono text-[13px] leading-6">
           <div
             aria-hidden="true"
             className="select-none border-r border-border bg-muted/30 px-3 py-3 text-right text-muted-foreground tabular-nums shrink-0"
@@ -159,11 +172,15 @@ export function CodeEditorPanel({
             autoCorrect="off"
             aria-label="Solution source code"
             className="flex-1 resize-none bg-transparent px-3 py-3 font-mono text-[13px] leading-6 text-foreground focus:outline-none whitespace-pre overflow-x-auto min-w-[260px]"
-            style={{ minHeight: `${Math.max(lines.length * 24 + 24, 300)}px` }}
+            style={{ minHeight: `${Math.max(lines.length * 24 + 24, 380)}px` }}
           />
         </div>
       ) : (
-        <div className="min-h-[300px] max-h-[460px] overflow-auto bg-zinc-50 dark:bg-zinc-950 py-2 font-mono text-[13px] leading-6">
+        <div
+          ref={scrollContainerRef}
+          data-testid="code-trace-scroll-container"
+          className="relative h-[380px] overflow-auto bg-zinc-50 dark:bg-zinc-950 py-2 font-mono text-[13px] leading-6"
+        >
           {lines.map((lineText, idx) => {
             const lineNum = idx + 1;
             const isActive = activeStep?.line === lineNum;

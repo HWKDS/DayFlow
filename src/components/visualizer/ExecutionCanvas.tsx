@@ -185,7 +185,7 @@ export function ExecutionCanvas({
         </div>
       </div>
 
-      <CardContent className="p-4 sm:p-6 space-y-6">
+      <CardContent className="p-4 sm:p-6 space-y-5 min-h-[320px] max-h-[540px] overflow-y-auto">
         {/* Return / Final Output Banner */}
         {(activeStep.returnValue !== null || showFinalOutput) && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/70 bg-emerald-500/10 px-4 py-3 text-sm dark:border-emerald-800/70">

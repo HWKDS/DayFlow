@@ -91,6 +91,7 @@ export function VisualizerClient({
   const [code, setCode] = useState(preset?.code ?? "");
   const [inputText, setInputText] = useState(preset?.examples[0]?.input ?? "[1, 2, 3, 1]");
   const [editorMode, setEditorMode] = useState<"edit" | "trace">("edit");
+  const [showInspector, setShowInspector] = useState(true);
   const [saving, setSaving] = useState(false);
 
   // Trace & playback state
@@ -480,9 +481,9 @@ export function VisualizerClient({
         </div>
       )}
 
-      {/* Playback Controls Bar */}
+      {/* Playback Controls Bar — stays pinned cleanly on desktop when scrolling lower panels */}
       {trace && totalSteps > 0 && (
-        <Card>
+        <Card className="lg:sticky lg:top-2 lg:z-20 bg-card/95 backdrop-blur-sm shadow-sm">
           <CardContent className="p-3 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -595,30 +596,53 @@ export function VisualizerClient({
         previousStep={previousStep}
       />
 
-      {/* Split Workspace: Synchronized Code Editor + State Inspector & AI Explain */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <CodeEditorPanel
-          code={code}
-          onChange={(next) => {
-            setCode(next);
-            if (editorMode === "trace") setEditorMode("edit");
-          }}
-          mode={editorMode}
-          onModeChange={setEditorMode}
-          activeStep={activeStep}
-          executable={language === "javascript"}
-        />
+      {/* Split Workspace: Synchronized Code Editor + Collapsible State Inspector & AI Explain */}
+      <div className="space-y-2">
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setShowInspector((v) => !v)}
+            aria-expanded={showInspector}
+            data-testid="visualizer-inspector-toggle"
+          >
+            {showInspector ? "Hide Inspector" : "Show Inspector"}
+          </Button>
+        </div>
 
-        <StateInspectorPanel
-          problemTitle={selectedProblem?.title || "Algorithm"}
-          language={language}
-          code={code}
-          trace={trace}
-          activeStep={activeStep}
-          previousStep={previousStep}
-          nextStep={nextStep}
-          cacheKeyPrefix={explainCacheKeyPrefix}
-        />
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-4",
+            showInspector && "lg:grid-cols-2"
+          )}
+        >
+          <CodeEditorPanel
+            code={code}
+            onChange={(next) => {
+              setCode(next);
+              if (editorMode === "trace") setEditorMode("edit");
+            }}
+            mode={editorMode}
+            onModeChange={setEditorMode}
+            activeStep={activeStep}
+            executable={language === "javascript"}
+          />
+
+          {showInspector && (
+            <StateInspectorPanel
+              problemTitle={selectedProblem?.title || "Algorithm"}
+              language={language}
+              code={code}
+              trace={trace}
+              activeStep={activeStep}
+              previousStep={previousStep}
+              nextStep={nextStep}
+              cacheKeyPrefix={explainCacheKeyPrefix}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
