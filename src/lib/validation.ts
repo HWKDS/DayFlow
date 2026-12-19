@@ -149,7 +149,7 @@ export const createVisualizerSolutionSchema = z.object({
   problemId: z.string().min(1, "Problem ID is required"),
   title: z.string().trim().min(1, "Solution title is required").max(160),
   language: z
-    .enum(["javascript", "typescript", "python", "cpp", "java"])
+    .enum(["javascript", "python", "c", "typescript", "cpp", "java"])
     .default("javascript"),
   code: z.string().min(1, "Code is required").max(30000),
   customInput: z.string().max(10000).optional().default(""),
@@ -160,7 +160,7 @@ export const createVisualizerSolutionSchema = z.object({
 export const updateVisualizerSolutionSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
   language: z
-    .enum(["javascript", "typescript", "python", "cpp", "java"])
+    .enum(["javascript", "python", "c", "typescript", "cpp", "java"])
     .optional(),
   code: z.string().min(1).max(30000).optional(),
   customInput: z.string().max(10000).optional(),

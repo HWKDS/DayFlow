@@ -7,7 +7,12 @@ import {
 } from "@/lib/visualizer/input-parser";
 import { TRACE_RUNTIME_FACTORY_SOURCE } from "@/lib/visualizer/runtime-source";
 import {
+  getProblemSignature,
+  resolveParamAdapters,
+} from "@/lib/visualizer/core/input-adapters";
+import {
   DEFAULT_VISUALIZER_LIMITS,
+  type InputAdapterKind,
   type TraceResult,
   type VisualizerLimits,
 } from "@/lib/visualizer/types";
@@ -41,8 +46,10 @@ export function buildSandboxIframeHtml(): string {
     if (!data || data.type !== "run" || !data.channel) return;
     var channel = data.channel;
     var code = data.code;
+    var rawCode = data.rawCode || "";
     var entryFunction = data.entryFunction;
     var argsJson = data.argsJson;
+    var adaptersJson = data.adaptersJson || "[]";
     var limits = data.limits;
 
     var workerSrc = [
@@ -60,10 +67,14 @@ export function buildSandboxIframeHtml(): string {
       'self.onmessage = function(e) {',
       '  var d = e.data;',
       '  var __df = __createDayflowTracer(d.limits);',
-      '  var __dfArgs = JSON.parse(d.argsJson);',
+      '  var __dfRawArgs = JSON.parse(d.argsJson);',
+      '  var __dfAdapters = JSON.parse(d.adaptersJson || "[]");',
       '  try {',
-      '    var runner = new Function("__df", "__dfArgs", d.code + String.fromCharCode(10) + ";return (" + d.entryFunction + ").apply(undefined, __dfArgs);");',
-      '    var out = runner(__df, __dfArgs);',
+      '    var preamble = "";',
+      '    if (!/\\b(?:class|function)\\s+ListNode\\b/.test(d.rawCode || "")) { preamble += "class ListNode { constructor(val = 0, next = null) { this.val = val; this.next = next; } };"; }',
+      '    if (!/\\b(?:class|function)\\s+TreeNode\\b/.test(d.rawCode || "")) { preamble += "class TreeNode { constructor(val = 0, left = null, right = null) { this.val = val; this.left = left; this.right = right; } };"; }',
+      '    var runner = new Function("__df", "__dfRawArgs", "__dfAdapters", preamble + String.fromCharCode(10) + d.code + String.fromCharCode(10) + ";var __dfCallArgs = __df.buildArgs(__dfRawArgs, __dfAdapters, ListNode, TreeNode);return (" + d.entryFunction + ").apply(undefined, __dfCallArgs);");',
+      '    var out = runner(__df, __dfRawArgs, __dfAdapters);',
       '    __post({ ok: true, result: __df.finish(out, null, null) });',
       '  } catch (err) {',
       '    var eType = (err && err.__dfType) ? err.__dfType : "runtime";',
@@ -115,7 +126,7 @@ export function buildSandboxIframeHtml(): string {
           error: we.message || "Sandbox worker runtime error.", errorType: "runtime", durationMs: 0, truncated: false
         });
       };
-      worker.postMessage({ code: code, entryFunction: entryFunction, argsJson: argsJson, limits: limits });
+      worker.postMessage({ code: code, rawCode: rawCode, entryFunction: entryFunction, argsJson: argsJson, adaptersJson: adaptersJson, limits: limits });
     } catch (err) {
       finish({
         ok: false, steps: [], output: null, logs: [],
@@ -134,6 +145,8 @@ export async function runJavaScriptInSandbox(
   rawInput: string,
   options?: {
     preferredEntry?: string;
+    problemSlug?: string;
+    adapters?: InputAdapterKind[];
     limits?: Partial<VisualizerLimits>;
   }
 ): Promise<TraceResult> {
@@ -165,6 +178,8 @@ export async function runJavaScriptInSandbox(
 
   // 2. Parse input JSON safely
   const paramCount = countEntryFunctionParams(source, instrumented.entryFunction);
+  const sig = getProblemSignature(options?.problemSlug);
+  const adapters = resolveParamAdapters(paramCount, sig, options?.adapters);
   const parsedInput = parseVisualizerInput(
     rawInput,
     paramCount,
@@ -248,8 +263,10 @@ export async function runJavaScriptInSandbox(
             type: "run",
             channel: runId,
             code: instrumented.code,
+            rawCode: source,
             entryFunction: instrumented.entryFunction,
             argsJson,
+            adaptersJson: JSON.stringify(adapters),
             limits,
           },
           "*"

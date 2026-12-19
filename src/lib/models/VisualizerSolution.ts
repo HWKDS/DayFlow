@@ -2,8 +2,9 @@ import mongoose, { Schema, type Document, type Model } from "mongoose";
 
 export const VISUALIZER_LANGUAGES = [
   "javascript",
-  "typescript",
   "python",
+  "c",
+  "typescript",
   "cpp",
   "java",
 ] as const;

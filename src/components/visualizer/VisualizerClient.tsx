@@ -25,8 +25,11 @@ import { DifficultyBadge } from "@/components/shared/badges";
 import { CodeEditorPanel } from "@/components/visualizer/CodeEditorPanel";
 import { ExecutionCanvas } from "@/components/visualizer/ExecutionCanvas";
 import { StateInspectorPanel } from "@/components/visualizer/StateInspectorPanel";
-import { getPresetForSlug } from "@/lib/visualizer/presets";
-import { runJavaScriptInSandbox } from "@/lib/visualizer/sandbox-runner";
+import {
+  executeInVisualizerSandbox,
+  isRunnableLanguage,
+} from "@/lib/visualizer/shared/execution-manager";
+import { getTemplateForProblemLanguage } from "@/lib/visualizer/shared/language-presets";
 import type { TraceResult } from "@/lib/visualizer/types";
 import type { ProblemWithProgress } from "@/services/dsa.service";
 import type { VisualizerSolutionDTO } from "@/services/visualizer.service";
@@ -34,12 +37,24 @@ import type { VisualizerLanguage } from "@/lib/models/VisualizerSolution";
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
 const LANGUAGES: Array<{ value: VisualizerLanguage; label: string }> = [
-  { value: "javascript", label: "JavaScript (Runnable)" },
+  { value: "javascript", label: "JavaScript (Sandboxed Worker)" },
+  { value: "python", label: "Python (Pyodide WASM Worker)" },
+  { value: "c", label: "C (Sandboxed Pointer VM)" },
   { value: "typescript", label: "TypeScript (Saved only)" },
-  { value: "python", label: "Python (Saved only)" },
   { value: "cpp", label: "C++ (Saved only)" },
   { value: "java", label: "Java (Saved only)" },
 ];
+
+const ERROR_TYPE_LABELS: Record<string, string> = {
+  compile: "Compilation Error",
+  syntax: "Syntax Error",
+  runtime: "Runtime Error",
+  timeout: "Timeout Error",
+  step_limit: "Step Limit Reached",
+  unsupported: "Unsupported Language Construct",
+  security: "Security Block",
+  input: "Input Error",
+};
 
 export function VisualizerClient({
   problems,
@@ -72,12 +87,18 @@ export function VisualizerClient({
     [problems, selectedProblemId, defaultProblem]
   );
 
+  const [language, setLanguage] = useState<VisualizerLanguage>("javascript");
+
   const preset = useMemo(
     () =>
       selectedProblem
-        ? getPresetForSlug(selectedProblem.slug, selectedProblem.title)
+        ? getTemplateForProblemLanguage(
+            selectedProblem.slug,
+            language,
+            selectedProblem.title
+          )
         : null,
-    [selectedProblem]
+    [selectedProblem, language]
   );
 
   const problemSolutions = useMemo(
@@ -87,7 +108,6 @@ export function VisualizerClient({
 
   // Editor state
   const [solutionTitle, setSolutionTitle] = useState(preset?.title ?? "Solution 1");
-  const [language, setLanguage] = useState<VisualizerLanguage>("javascript");
   const [code, setCode] = useState(preset?.code ?? "");
   const [inputText, setInputText] = useState(preset?.examples[0]?.input ?? "[1, 2, 3, 1]");
   const [editorMode, setEditorMode] = useState<"edit" | "trace">("edit");
@@ -96,23 +116,30 @@ export function VisualizerClient({
 
   // Trace & playback state
   const [running, setRunning] = useState(false);
+  const [runStatus, setRunStatus] = useState<string | null>(null);
   const [trace, setTrace] = useState<TraceResult | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
 
   const loadProblemContext = useCallback(
-    (problem: ProblemWithProgress, nextSolutions: VisualizerSolutionDTO[]) => {
+    (
+      problem: ProblemWithProgress,
+      nextSolutions: VisualizerSolutionDTO[],
+      preferredLang: VisualizerLanguage = "javascript"
+    ) => {
       setPlaying(false);
       setTrace(null);
       setStepIndex(0);
       setEditorMode("edit");
+      setRunStatus(null);
 
       const saved = nextSolutions.filter((s) => s.problemId === problem.id);
-      const p = getPresetForSlug(problem.slug, problem.title);
+      const savedForLang = saved.filter((s) => s.language === preferredLang);
+      const p = getTemplateForProblemLanguage(problem.slug, preferredLang, problem.title);
 
-      if (saved.length > 0) {
-        const chosen = saved.find((s) => s.isDefault) ?? saved[0];
+      if (savedForLang.length > 0) {
+        const chosen = savedForLang.find((s) => s.isDefault) ?? savedForLang[0];
         setSelectedSolutionId(chosen.id);
         setSolutionTitle(chosen.title);
         setLanguage(chosen.language);
@@ -121,7 +148,7 @@ export function VisualizerClient({
       } else {
         setSelectedSolutionId("preset");
         setSolutionTitle(p.title);
-        setLanguage("javascript");
+        setLanguage(preferredLang);
         setCode(p.code);
         setInputText(p.examples[0]?.input || "[1, 2, 3]");
       }
@@ -129,10 +156,43 @@ export function VisualizerClient({
     []
   );
 
+  function handleLanguageSwitch(nextLang: VisualizerLanguage) {
+    if (nextLang === language) return;
+    setPlaying(false);
+    setTrace(null);
+    setStepIndex(0);
+    setEditorMode("edit");
+    setRunStatus(null);
+    setLanguage(nextLang);
+
+    if (!selectedProblem) return;
+    const savedForLang = problemSolutions.filter((s) => s.language === nextLang);
+    const tmpl = getTemplateForProblemLanguage(
+      selectedProblem.slug,
+      nextLang,
+      selectedProblem.title
+    );
+
+    if (savedForLang.length > 0) {
+      const chosen = savedForLang.find((s) => s.isDefault) ?? savedForLang[0];
+      setSelectedSolutionId(chosen.id);
+      setSolutionTitle(chosen.title);
+      setCode(chosen.code);
+      if (chosen.customInput) setInputText(chosen.customInput);
+    } else {
+      setSelectedSolutionId("preset");
+      setSolutionTitle(tmpl.title);
+      setCode(tmpl.code);
+      if (!inputText.trim() && tmpl.examples[0]?.input) {
+        setInputText(tmpl.examples[0].input);
+      }
+    }
+  }
+
   function handleProblemChange(nextId: string) {
     setSelectedProblemId(nextId);
     const problem = problems.find((p) => p.id === nextId);
-    if (problem) loadProblemContext(problem, solutions);
+    if (problem) loadProblemContext(problem, solutions, language);
   }
 
   function handleSolutionChange(nextSolId: string) {
@@ -144,7 +204,6 @@ export function VisualizerClient({
 
     if (nextSolId === "preset" && preset) {
       setSolutionTitle(preset.title);
-      setLanguage("javascript");
       setCode(preset.code);
       setInputText(preset.examples[0]?.input || "[1, 2, 3]");
       return;
@@ -161,8 +220,7 @@ export function VisualizerClient({
 
   function handleNewSolution() {
     setSelectedSolutionId("new");
-    setSolutionTitle(`Solution ${problemSolutions.length + 1}`);
-    setLanguage("javascript");
+    setSolutionTitle(`${language.toUpperCase()} Solution ${problemSolutions.length + 1}`);
     setCode(preset?.code || "function solve(nums) {\n  return nums;\n}");
     setPlaying(false);
     setTrace(null);
@@ -237,18 +295,24 @@ export function VisualizerClient({
   }
 
   async function handleRun() {
-    if (language !== "javascript") {
+    if (!isRunnableLanguage(language)) {
       toast.error(
-        "Only JavaScript executes in the browser sandbox right now. Switch language to JavaScript to trace."
+        `Execution for "${language}" is not supported yet. Switch to JavaScript, Python, or C to run & trace.`
       );
       return;
     }
 
     setPlaying(false);
     setRunning(true);
+    setRunStatus(null);
     try {
-      const result = await runJavaScriptInSandbox(code, inputText, {
+      const result = await executeInVisualizerSandbox({
+        language,
+        code,
+        rawInput: inputText,
+        problemSlug: selectedProblem?.slug,
         preferredEntry: preset?.entryFunction,
+        onStatus: setRunStatus,
       });
       setTrace(result);
       setStepIndex(0);
@@ -259,11 +323,12 @@ export function VisualizerClient({
         toast.error(result.error);
       } else {
         toast.success(
-          `Traced ${result.steps.length} steps in ${result.durationMs}ms`
+          `Traced ${result.steps.length} ${language.toUpperCase()} steps in ${result.durationMs}ms`
         );
       }
     } finally {
       setRunning(false);
+      setRunStatus(null);
     }
   }
 
@@ -301,7 +366,7 @@ export function VisualizerClient({
             Code Visualizer
           </h1>
           <p className="text-sm text-muted-foreground">
-            Run JavaScript solutions in an isolated browser sandbox and step through every real variable, pointer, Set, Map, and branch.
+            Paste standard LeetCode solutions in JavaScript, Python, or C, pick a test case, and step through real isolated execution traces.
           </p>
         </div>
         <Badge variant="success" className="gap-1.5 py-1 px-2.5 self-start sm:self-auto">
@@ -361,13 +426,13 @@ export function VisualizerClient({
 
             <div className="space-y-1.5">
               <Label htmlFor="viz-lang">Language</Label>
-              <SelectNative
-                id="viz-lang"
-                value={language}
-                onChange={(e) =>
-                  setLanguage(e.target.value as VisualizerLanguage)
-                }
-              >
+                <SelectNative
+                  id="viz-lang"
+                  value={language}
+                  onChange={(e) =>
+                    handleLanguageSwitch(e.target.value as VisualizerLanguage)
+                  }
+                >
                 {LANGUAGES.map((l) => (
                   <option key={l.value} value={l.value}>
                     {l.label}
@@ -468,13 +533,21 @@ export function VisualizerClient({
         </CardContent>
       </Card>
 
+      {/* Execution Status */}
+      {running && runStatus && (
+        <div className="flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-xs text-primary">
+          <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+          <span>{runStatus}</span>
+        </div>
+      )}
+
       {/* Error Banner */}
       {trace && !trace.ok && trace.error && (
         <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <p className="font-semibold capitalize">
-              {trace.errorType?.replace("_", " ") || "Execution"} Error
+            <p className="font-semibold">
+              {ERROR_TYPE_LABELS[trace.errorType || ""] || "Execution Error"}
             </p>
             <p className="font-mono">{trace.error}</p>
           </div>
@@ -627,7 +700,7 @@ export function VisualizerClient({
             mode={editorMode}
             onModeChange={setEditorMode}
             activeStep={activeStep}
-            executable={language === "javascript"}
+            executable={isRunnableLanguage(language)}
           />
 
           {showInspector && (

@@ -144,7 +144,7 @@ export function CodeEditorPanel({
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
           {!executable && (
             <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-300 font-medium">
-              Saved-only (JS runs in sandbox)
+              Saved-only (JS, Python, C run in sandbox)
             </span>
           )}
           <span className="tabular-nums">{lines.length} lines</span>

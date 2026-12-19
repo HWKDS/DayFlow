@@ -229,6 +229,7 @@ export interface TraceResult {
   error: string | null;
   errorType:
     | "syntax"
+    | "compile"
     | "unsupported"
     | "security"
     | "timeout"
@@ -237,6 +238,7 @@ export interface TraceResult {
     | "runtime"
     | null;
   entryFunction: string | null;
+  language?: "javascript" | "python" | "c";
   durationMs: number;
   truncated: boolean;
 }
@@ -247,10 +249,33 @@ export interface ProblemExampleCase {
   expected?: string;
 }
 
+export type InputAdapterKind =
+  | "raw"
+  | "linked-list"
+  | "doubly-linked-list"
+  | "binary-tree"
+  | "matrix"
+  | "string"
+  | "number"
+  | "graph";
+
+export interface ProblemParamSpec {
+  name: string;
+  kind: InputAdapterKind;
+}
+
+export interface ProblemSignatureMeta {
+  slug: string;
+  entryFunction: string;
+  params: ProblemParamSpec[];
+  returnKind?: InputAdapterKind;
+  examples: ProblemExampleCase[];
+}
+
 export interface VisualizerPreset {
   slug: string;
   entryFunction: string;
-  language: "javascript";
+  language: "javascript" | "python" | "c";
   title: string;
   code: string;
   notes?: string;

@@ -655,9 +655,57 @@ function __createDayflowTracer(limits) {
         logs: logs,
         error: error ? String(error) : null,
         errorType: errorType || null,
+        language: "javascript",
         durationMs: Math.max(0, Date.now() - startTime),
         truncated: truncated,
       };
+    },
+    buildArgs: function (rawArgs, adapters, ListNodeCtor, TreeNodeCtor) {
+      if (!Array.isArray(rawArgs) || !Array.isArray(adapters)) return rawArgs;
+      function buildList(arr, doubly) {
+        if (!Array.isArray(arr) || arr.length === 0) return null;
+        var head = new ListNodeCtor(arr[0], null);
+        getObjectId(head);
+        var curr = head;
+        for (var i = 1; i < arr.length; i++) {
+          var node = new ListNodeCtor(arr[i], null);
+          getObjectId(node);
+          if (doubly) node.prev = curr;
+          curr.next = node;
+          curr = node;
+        }
+        return head;
+      }
+      function buildTree(arr) {
+        if (!Array.isArray(arr) || arr.length === 0 || arr[0] === null || arr[0] === undefined) return null;
+        var root = new TreeNodeCtor(arr[0], null, null);
+        getObjectId(root);
+        var q = [root];
+        var i = 1;
+        while (q.length > 0 && i < arr.length) {
+          var node = q.shift();
+          if (i < arr.length && arr[i] !== null && arr[i] !== undefined) {
+            node.left = new TreeNodeCtor(arr[i], null, null);
+            getObjectId(node.left);
+            q.push(node.left);
+          }
+          i++;
+          if (i < arr.length && arr[i] !== null && arr[i] !== undefined) {
+            node.right = new TreeNodeCtor(arr[i], null, null);
+            getObjectId(node.right);
+            q.push(node.right);
+          }
+          i++;
+        }
+        return root;
+      }
+      return rawArgs.map(function (arg, idx) {
+        var kind = adapters[idx] || "raw";
+        if (kind === "linked-list") return buildList(arg, false);
+        if (kind === "doubly-linked-list") return buildList(arg, true);
+        if (kind === "binary-tree") return buildTree(arg);
+        return arg;
+      });
     },
   };
 }

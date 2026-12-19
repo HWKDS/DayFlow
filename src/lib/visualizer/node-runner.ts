@@ -6,7 +6,12 @@ import {
 } from "@/lib/visualizer/input-parser";
 import { TRACE_RUNTIME_FACTORY_SOURCE } from "@/lib/visualizer/runtime-source";
 import {
+  getProblemSignature,
+  resolveParamAdapters,
+} from "@/lib/visualizer/core/input-adapters";
+import {
   DEFAULT_VISUALIZER_LIMITS,
+  type InputAdapterKind,
   type TraceResult,
   type VisualizerLimits,
 } from "@/lib/visualizer/types";
@@ -21,6 +26,8 @@ export function runJavaScriptInTestVM(
   rawInput: string,
   options?: {
     preferredEntry?: string;
+    problemSlug?: string;
+    adapters?: InputAdapterKind[];
     limits?: Partial<VisualizerLimits>;
   }
 ): TraceResult {
@@ -50,6 +57,8 @@ export function runJavaScriptInTestVM(
   }
 
   const paramCount = countEntryFunctionParams(source, instrumented.entryFunction);
+  const sig = getProblemSignature(options?.problemSlug);
+  const adapters = resolveParamAdapters(paramCount, sig, options?.adapters);
   const parsedInput = parseVisualizerInput(
     rawInput,
     paramCount,
@@ -74,6 +83,20 @@ export function runJavaScriptInTestVM(
   const sandbox = Object.create(null) as Record<string, unknown>;
   sandbox.__limits = limits;
   sandbox.__argsJson = JSON.stringify(parsedInput.args);
+  sandbox.__adaptersJson = JSON.stringify(adapters);
+
+  const hasUserListNode = /\b(?:class|function)\s+ListNode\b/.test(source);
+  const hasUserTreeNode = /\b(?:class|function)\s+TreeNode\b/.test(source);
+  const preamble = [
+    hasUserListNode
+      ? ""
+      : "class ListNode { constructor(val = 0, next = null) { this.val = val; this.next = next; } }",
+    hasUserTreeNode
+      ? ""
+      : "class TreeNode { constructor(val = 0, left = null, right = null) { this.val = val; this.left = left; this.right = right; } }",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const context = vm.createContext(sandbox, {
     codeGeneration: { strings: false, wasm: false },
@@ -83,11 +106,14 @@ export function runJavaScriptInTestVM(
     "use strict";
     ${TRACE_RUNTIME_FACTORY_SOURCE}
     var __df = __createDayflowTracer(__limits);
-    var __dfArgs = JSON.parse(__argsJson);
+    var __dfRawArgs = JSON.parse(__argsJson);
+    var __dfAdapters = JSON.parse(__adaptersJson);
     var __dfResult;
     try {
+      ${preamble}
       ${instrumented.code}
-      var __dfOut = (${instrumented.entryFunction}).apply(undefined, __dfArgs);
+      var __dfCallArgs = __df.buildArgs(__dfRawArgs, __dfAdapters, ListNode, TreeNode);
+      var __dfOut = (${instrumented.entryFunction}).apply(undefined, __dfCallArgs);
       __dfResult = __df.finish(__dfOut, null, null);
     } catch (err) {
       var eType = (err && err.__dfType) ? err.__dfType : "runtime";
